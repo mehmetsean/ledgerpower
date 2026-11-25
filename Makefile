@@ -12,7 +12,7 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 
 NODE_DIR := component
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution pack node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution pack demo node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
@@ -55,6 +55,9 @@ test:
 solution:
 	$(VENV)/bin/python tools/gen_entities.py --check
 	$(VENV)/bin/python -m ledgerpower.solutioncheck solution/src
+
+demo:
+	$(VENV)/bin/python tools/build_demo.py
 
 pack:
 	cd solution && dotnet build

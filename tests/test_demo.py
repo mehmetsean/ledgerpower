@@ -1,0 +1,307 @@
+import csv
+import os
+import re
+from datetime import date
+from pathlib import Path
+
+import pytest
+from tools import build_demo
+from tools.build_demo import (
+    AS_OF,
+    DEFAULT_OUT,
+    build_page,
+    format_cents,
+    main,
+    open_rows,
+    section,
+    write_page,
+)
+
+from ledgerpower.aging import Bucket
+from ledgerpower.synthmap import SynthError
+
+INVOICES = "invoice_id,invoice_date,due_date,amount_cents\n"
+PAYMENTS = "invoice_id,payment_date\n"
+
+
+def folder(tmp_path: Path, invoices: str, payments: str) -> Path:
+    data = tmp_path / "d"
+    data.mkdir()
+    (data / "ap_invoices.csv").write_text(INVOICES + invoices, encoding="utf-8")
+    (data / "ap_payments.csv").write_text(PAYMENTS + payments, encoding="utf-8")
+    return data
+
+
+@pytest.mark.parametrize(
+    ("cents", "text"),
+    [
+        (0, "0.00"),
+        (5, "0.05"),
+        (100, "1.00"),
+        (123_456, "1,234.56"),
+        (123_456_789_012, "1,234,567,890.12"),
+        (-250, "-2.50"),
+    ],
+)
+def test_format_cents_by_hand(cents: int, text: str) -> None:
+    assert format_cents(cents) == text
+
+
+def test_open_rule_by_hand(tmp_path: Path) -> None:
+    data = folder(
+        tmp_path,
+        "A,2025-01-01,2025-02-01,100\n"
+        "B,2025-01-02,2025-02-02,200\n"
+        "C,2025-01-03,2025-02-03,400\n"
+        "D,2025-03-01,2025-04-01,800\n"
+        "E,2025-01-04,2025-02-04,1600\n",
+        "A,2025-01-31\nB,2025-02-01\nC,2025-02-02\n",
+    )
+    rows = open_rows(data, date(2025, 2, 1))
+    assert sorted(rows) == [
+        (date(2025, 2, 3), 400),
+        (date(2025, 2, 4), 1600),
+    ]
+
+
+def test_open_rule_paid_on_the_day_is_closed_and_later_is_open(tmp_path: Path) -> None:
+    data = folder(tmp_path, "A,2025-01-01,2025-02-01,100\n", "A,2025-02-01\n")
+    assert open_rows(data, date(2025, 1, 31)) == [(date(2025, 2, 1), 100)]
+    assert open_rows(data, date(2025, 2, 1)) == []
+
+
+def test_invoice_dated_after_the_day_is_not_open(tmp_path: Path) -> None:
+    data = folder(tmp_path, "A,2025-02-02,2025-03-01,100\n", "")
+    assert open_rows(data, date(2025, 2, 1)) == []
+    assert open_rows(data, date(2025, 2, 2)) == [(date(2025, 3, 1), 100)]
+
+
+@pytest.mark.parametrize(
+    ("invoices", "payments", "message"),
+    [
+        ("A,2025-13-01,2025-02-01,1\n", "", "invoice_date is not a date"),
+        ("A,2025-01-01,nope,1\n", "", "due_date is not a date"),
+        (
+            "A,2025-01-01,2025-02-01,-5\n",
+            "",
+            "amount_cents is not a whole number of cents",
+        ),
+        (
+            "A,2025-01-01,2025-02-01,1.5\n",
+            "",
+            "amount_cents is not a whole number of cents",
+        ),
+        (
+            "A,2025-01-01,2025-02-01,\uff11\n",
+            "",
+            "amount_cents is not a whole number of cents",
+        ),
+        (
+            "A,2025-01-01,2025-02-01," + "1" * 13 + "\n",
+            "",
+            "amount_cents is not a whole number of cents",
+        ),
+        ("A,2025-01-01,2025-02-01,1\n", "A,xx\n", "payment_date is not a date"),
+    ],
+)
+def test_bad_values_are_clean_errors(
+    tmp_path: Path, invoices: str, payments: str, message: str
+) -> None:
+    data = folder(tmp_path, invoices, payments)
+    with pytest.raises(SynthError, match=f"^{re.escape(message)}$"):
+        open_rows(data, date(2025, 12, 31))
+
+
+def test_twelve_digit_cents_are_accepted(tmp_path: Path) -> None:
+    data = folder(tmp_path, "A,2025-01-01,2025-02-01," + "9" * 12 + "\n", "")
+    assert open_rows(data, date(2025, 1, 2)) == [(date(2025, 2, 1), 10**12 - 1)]
+
+
+def test_section_by_hand() -> None:
+    buckets = [
+        Bucket("current", "Not yet due", 2, 20_000),
+        Bucket("d1_30", "1 to 30 days late", 1, 5_000),
+        Bucket("d31_60", "31 to 60 days late", 0, 0),
+        Bucket("d61_90", "61 to 90 days late", 0, 0),
+        Bucket("d91_plus", "Over 90 days late", 1, 2_550),
+    ]
+    text = section(date(2025, 3, 31), buckets)
+    assert "<h2>As of 2025-03-31</h2>" in text
+    assert "<caption>4 open invoices by age</caption>" in text
+    assert (
+        '<tr><th scope="row">1 to 30 days late</th><td class="num">1</td>'
+        '<td class="num">50.00<span class="bar" style="width:25%" '
+        'aria-hidden="true"></span></td></tr>'
+    ) in text
+    assert 'style="width:100%"' in text
+    assert 'style="width:12%"' in text
+
+
+def test_section_with_no_invoices_has_no_bars() -> None:
+    empty = [Bucket(k, k, 0, 0) for k in ("a", "b", "c", "d", "e")]
+    text = section(date(2025, 3, 31), empty)
+    assert "<caption>0 open invoices by age</caption>" in text
+    assert text.count('style="width:0%"') == 5
+
+
+def test_page_has_the_structure_a_reader_needs(synth_dir: Path) -> None:
+    page = build_page(synth_dir)
+    assert page.startswith("<!DOCTYPE html>\n")
+    assert '<html lang="en">' in page
+    assert (
+        '<meta name="viewport" content="width=device-width, initial-scale=1">' in page
+    )
+    assert page.count("<h1>") == 1
+    assert page.count("<table>") == len(AS_OF) == 4
+    assert page.count("<caption>") == 4
+    assert page.count('<th scope="col"') == 12
+    assert page.count('<th scope="row"') == 20
+    assert "synthetic" in page.lower()
+    assert "Decision support only." in page
+    assert "All rights reserved." in page
+
+
+def test_page_loads_nothing_and_runs_nothing(synth_dir: Path) -> None:
+    page = build_page(synth_dir)
+    for word in (
+        "<script",
+        "<link",
+        "<img",
+        "<iframe",
+        "src=",
+        "href=",
+        "@import",
+        "url(",
+    ):
+        assert word not in page
+    urls = re.findall(r"https?://[^\s<]+", page)
+    assert urls == ["https://www.linkedin.com/in/mstuzunkan"]
+
+
+def page_counts(page: str) -> list[list[int]]:
+    result = []
+    for block in page.split("<section>")[1:]:
+        counts = re.findall(r'<td class="num">(\d+)</td>', block)
+        assert len(counts) == 5
+        result.append([int(c) for c in counts])
+    return result
+
+
+def naive_counts(data: Path, as_of: date) -> list[int]:
+    with open(data / "ap_payments.csv", encoding="utf-8", newline="") as handle:
+        paid = {
+            r["invoice_id"]
+            for r in csv.DictReader(handle)
+            if date.fromisoformat(r["payment_date"]) <= as_of
+        }
+    counts = [0, 0, 0, 0, 0]
+    with open(data / "ap_invoices.csv", encoding="utf-8", newline="") as handle:
+        for r in csv.DictReader(handle):
+            if date.fromisoformat(r["invoice_date"]) > as_of or r["invoice_id"] in paid:
+                continue
+            late = (as_of - date.fromisoformat(r["due_date"])).days
+            counts[
+                0
+                if late <= 0
+                else 1
+                if late <= 30
+                else 2
+                if late <= 60
+                else 3
+                if late <= 90
+                else 4
+            ] += 1
+    return counts
+
+
+def test_page_counts_match_a_plain_loop_over_the_files(synth_dir: Path) -> None:
+    page = build_page(synth_dir)
+    got = page_counts(page)
+    want = [naive_counts(synth_dir, d) for d in AS_OF]
+    assert got == want
+    assert all(sum(c) > 0 for c in got)
+    assert any(sum(c[1:]) > 0 for c in got)
+
+
+def test_committed_page_equals_a_fresh_run(synth_dir: Path, tmp_path: Path) -> None:
+    out = tmp_path / "index.html"
+    assert main(["--data", str(synth_dir), "--out", str(out)]) == 0
+    assert out.read_bytes() == DEFAULT_OUT.read_bytes()
+
+
+def test_default_run_generates_its_own_data(tmp_path: Path) -> None:
+    from tests.conftest import need_synthbiz
+
+    need_synthbiz()
+    out = tmp_path / "index.html"
+    assert main(["--out", str(out)]) == 0
+    assert out.read_bytes() == DEFAULT_OUT.read_bytes()
+
+
+def test_write_replaces_a_file_and_leaves_no_temp_file(tmp_path: Path) -> None:
+    out = tmp_path / "a.html"
+    out.write_text("old", encoding="utf-8")
+    write_page("new", out)
+    assert out.read_text(encoding="utf-8") == "new"
+    assert [p.name for p in tmp_path.iterdir()] == ["a.html"]
+
+
+def test_write_makes_a_missing_folder(tmp_path: Path) -> None:
+    write_page("x", tmp_path / "sub" / "a.html")
+    assert (tmp_path / "sub" / "a.html").read_text(encoding="utf-8") == "x"
+
+
+def test_write_refuses_links_and_folders(tmp_path: Path) -> None:
+    target = tmp_path / "t.html"
+    target.write_text("keep", encoding="utf-8")
+    (tmp_path / "link.html").symlink_to(target)
+    with pytest.raises(SynthError, match=r"^link\.html: link or not a regular file$"):
+        write_page("x", tmp_path / "link.html")
+    (tmp_path / "dir.html").mkdir()
+    with pytest.raises(SynthError, match=r"^dir\.html: link or not a regular file$"):
+        write_page("x", tmp_path / "dir.html")
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "linked").symlink_to(real)
+    with pytest.raises(SynthError, match=r"^a\.html: link or not a regular file$"):
+        write_page("x", tmp_path / "linked" / "a.html")
+    assert target.read_text(encoding="utf-8") == "keep"
+    assert list(real.iterdir()) == []
+
+
+def test_failed_move_keeps_the_old_file_and_leaves_no_temp(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    out = tmp_path / "a.html"
+    out.write_text("old", encoding="utf-8")
+
+    def refuse(*args: object, **kwargs: object) -> None:
+        raise OSError("no")
+
+    monkeypatch.setattr(build_demo.os, "replace", refuse)
+    with pytest.raises(SynthError, match=r"^a\.html: cannot write the file$"):
+        write_page("new", out)
+    assert out.read_text(encoding="utf-8") == "old"
+    assert [p.name for p in tmp_path.iterdir()] == ["a.html"]
+
+
+def test_unwritable_folder_is_a_clean_error(tmp_path: Path) -> None:
+    (tmp_path / "ro").mkdir()
+    (tmp_path / "ro").chmod(0o500)
+    try:
+        if os.access(tmp_path / "ro", os.W_OK):
+            pytest.skip("folder permissions are not enforced")
+        with pytest.raises(SynthError, match=r"^a\.html: cannot create the file$"):
+            write_page("x", tmp_path / "ro" / "a.html")
+    finally:
+        (tmp_path / "ro").chmod(0o700)
+
+
+def test_main_reports_a_missing_data_folder(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert (
+        main(["--data", str(tmp_path / "none"), "--out", str(tmp_path / "a.html")]) == 1
+    )
+    assert capsys.readouterr().out == "Error: ap_invoices.csv: cannot open the file\n"
+    assert not (tmp_path / "a.html").exists()
