@@ -347,6 +347,11 @@ BROKEN = "the query string is not valid"
         ("/invoices", "page", BROKEN),
         ("/invoices", "page=1&&", BROKEN),
         ("/invoices", "&".join(f"a{n}=1" for n in range(11)), BROKEN),
+        (
+            "/invoices",
+            "&".join(f"a{n}=1" for n in range(10)),
+            "unknown query parameter",
+        ),
         ("/invoices", "vendor_id=" + "a" * 1000, BROKEN),
         ("/invoices/I-1", "x=1", "unknown query parameter"),
         ("/vendors/V-1", "page=1", "unknown query parameter"),

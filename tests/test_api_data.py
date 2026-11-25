@@ -20,6 +20,18 @@ def test_hand_data_loads_sorted_by_id(tmp_path: Path) -> None:
     assert sorted(store.vendors) == ["V-1", "V-2"]
 
 
+def test_payment_matches_an_invoice_id_in_another_case(tmp_path: Path) -> None:
+    rows = "i-1,2025-02-01,1\n"
+    store = load_store(write_data(tmp_path, VENDOR, INVOICE, rows))
+    assert store.invoices[0].status == "paid"
+
+
+def test_largest_terms_are_accepted(tmp_path: Path) -> None:
+    vendors = "V-1,A,B,9999\n"
+    store = load_store(write_data(tmp_path, vendors, INVOICE, ""))
+    assert store.vendors["V-1"].terms_days == 9999
+
+
 def test_earliest_payment_date_is_kept(tmp_path: Path) -> None:
     rows = "I-1,2025-03-01,1\nI-1,2025-02-01,1\nI-1,2025-04-01,1\n"
     store = load_store(write_data(tmp_path, VENDOR, INVOICE, rows))
@@ -52,6 +64,7 @@ def test_earliest_payment_date_is_kept(tmp_path: Path) -> None:
             "vendor row 1: terms_days is not a whole number from 0 to 9999",
         ),
         (VENDOR, INVOICE + INVOICE, "", "invoice id I-1 repeats"),
+        (VENDOR, INVOICE + "i" + INVOICE[1:], "", "invoice id i-1 repeats"),
         (
             VENDOR,
             ",V-1,n,2025-01-01,2025-01-31,1\n",

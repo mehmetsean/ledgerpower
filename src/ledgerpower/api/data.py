@@ -100,7 +100,8 @@ def load_payments(data: Path) -> dict[str, date]:
         invoice_id = check_id(row["invoice_id"], f"{what} invoice_id")
         day = parse_date(row["payment_date"], f"{what} payment_date")
         parse_cents(row["amount_cents"], f"{what} amount_cents")
-        paid[invoice_id] = min(day, paid.get(invoice_id, day))
+        key = invoice_id.casefold()
+        paid[key] = min(day, paid.get(key, day))
     return paid
 
 
@@ -131,7 +132,7 @@ def load_store(data: Path) -> Store:
             parse_date(row["invoice_date"], f"{what} invoice_date"),
             parse_date(row["due_date"], f"{what} due_date"),
             parse_cents(row["amount_cents"], f"{what} amount_cents"),
-            paid.get(invoice_id),
+            paid.get(invoice_id.casefold()),
         )
     ordered = tuple(invoices[key] for key in sorted(invoices))
     return Store(ordered, invoices, vendors)

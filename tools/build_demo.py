@@ -109,14 +109,19 @@ def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
             raise SynthError(f"payment row {number}: invoice_id is empty")
         parse_cents(payment["amount_cents"], "payment amount_cents")
         if parse_date(payment["payment_date"], "payment_date") <= as_of:
-            paid.add(payment["invoice_id"])
+            paid.add(payment["invoice_id"].casefold())
     rows = []
+    seen: set[str] = set()
     for number, row in enumerate(invoices, start=1):
-        if not row["invoice_id"]:
+        key = row["invoice_id"].casefold()
+        if not key:
             raise SynthError(f"invoice row {number}: invoice_id is empty")
+        if key in seen:
+            raise SynthError(f"invoice id {clean(row['invoice_id'])} repeats")
+        seen.add(key)
         if parse_date(row["invoice_date"], "invoice_date") > as_of:
             continue
-        if row["invoice_id"] in paid:
+        if key in paid:
             continue
         due = parse_date(row["due_date"], "due_date")
         rows.append((due, parse_cents(row["amount_cents"], "amount_cents")))

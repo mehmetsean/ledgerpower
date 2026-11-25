@@ -13,7 +13,13 @@ from pathlib import Path
 import pytest
 
 from ledgerpower.api.app import API_KEY_ENV
-from ledgerpower.api.serve import HOST, handler_for, main, make_server
+from ledgerpower.api.serve import (
+    HOST,
+    handler_for,
+    main,
+    make_server,
+    port_number,
+)
 from tests.api_support import KEY, hand_data, make_app
 
 
@@ -172,9 +178,13 @@ def test_main_reports_a_busy_port(
 
 @pytest.mark.parametrize("port", ["-1", "65536", "x"])
 def test_bad_port_is_a_usage_error(port: str) -> None:
-    with pytest.raises(SystemExit) as stop:
+    with pytest.raises(SystemExit, match=f"^{re.escape('2')}$"):
         main(["--data", ".", "--port", port])
-    assert stop.value.code == 2
+
+
+def test_largest_port_number_is_accepted() -> None:
+    assert port_number("65535") == 65535
+    assert port_number("0") == 0
 
 
 def test_main_serves_until_interrupted(

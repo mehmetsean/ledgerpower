@@ -127,44 +127,6 @@ def test_every_response_on_real_data_fits(real: ASGIApp, synth_dir_many: Path) -
         validate("getAging", call(real, "/aging", f"as_of={day}"))
 
 
-@pytest.mark.parametrize(
-    ("operation", "path", "query", "status"),
-    [
-        ("listInvoices", "/invoices", "page=0", 400),
-        ("getInvoice", "/invoices/nope", "", 404),
-        ("getVendor", "/vendors/nope", "", 404),
-        ("getAging", "/aging", "", 400),
-    ],
-)
-def test_error_responses_fit(
-    hand: ASGIApp, operation: str, path: str, query: str, status: int
-) -> None:
-    reply = call(hand, path, query)
-    assert reply.status == status
-    validate(operation, reply)
-    no_key = call(hand, path, query, headers=[])
-    assert no_key.status == 401
-    validate(operation, no_key)
-    wrong = call(hand, path, query, method="POST")
-    assert wrong.status == 405
-    validate(operation, wrong)
-
-
-@pytest.mark.parametrize("operation", sorted(OPERATIONS))
-def test_server_failure_fits(
-    hand: ASGIApp, monkeypatch: pytest.MonkeyPatch, operation: str
-) -> None:
-    def boom(*args: object) -> None:
-        raise RuntimeError("x")
-
-    monkeypatch.setattr("ledgerpower.api.app.parse_query", boom)
-    path = OPERATIONS[operation][0]
-    filled = path.replace("{invoice_id}", "I-1").replace("{vendor_id}", "V-1")
-    reply = call(hand, filled)
-    assert reply.status == 500
-    validate(operation, reply)
-
-
 @settings(
     max_examples=200,
     deadline=None,
@@ -188,6 +150,40 @@ def test_any_response_fits_the_definition(
     filled = path.replace("{invoice_id}", key).replace("{vendor_id}", key)
     query = "&".join(f"{k}={v}" for k, v in values.items())
     validate(operation, call(real, filled, query))
+
+
+DOCUMENTED = sorted(
+    (operation, code)
+    for operation, (_, item) in OPERATIONS.items()
+    for code in item["responses"]
+)
+
+
+@pytest.mark.parametrize(("operation", "code"), DOCUMENTED)
+def test_every_documented_status_happens_and_fits(
+    hand: ASGIApp, monkeypatch: pytest.MonkeyPatch, operation: str, code: str
+) -> None:
+    path = OPERATIONS[operation][0]
+    key = "nope" if code == "404" else "I-1" if operation == "getInvoice" else "V-1"
+    filled = path.replace("{invoice_id}", key).replace("{vendor_id}", key)
+    query = "as_of=2025-02-01" if operation == "getAging" else ""
+    if code == "400":
+        query = "unknown=1"
+    if code == "500":
+
+        def boom(*args: object) -> None:
+            raise RuntimeError("x")
+
+        monkeypatch.setattr("ledgerpower.api.app.parse_query", boom)
+    reply = call(
+        hand,
+        filled,
+        query,
+        method="POST" if code == "405" else "GET",
+        headers=[] if code == "401" else None,
+    )
+    assert reply.status == int(code)
+    validate(operation, reply)
 
 
 GOOD = {

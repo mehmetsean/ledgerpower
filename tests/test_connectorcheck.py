@@ -192,6 +192,17 @@ DEFINITION_CASES: list[tuple[str, Edit, list[str]]] = [
     ),
     ("no summary", lambda d: operation(d).pop("summary"), ["operation-text"]),
     (
+        "summary with a NUL",
+        lambda d: operation(d).update(summary="a\x00b"),
+        ["operation-text"],
+    ),
+    (
+        "summary of unicode spaces",
+        lambda d: operation(d).update(summary="\u00a0\u2003"),
+        ["operation-text"],
+    ),
+    ("extension in paths", lambda d: d["paths"].update({"x-note": "x"}), []),
+    (
         "blank description",
         lambda d: operation(d).update(description=" "),
         ["operation-text"],
@@ -453,6 +464,25 @@ def test_missing_link_and_pipe_are_findings(tmp_path: Path) -> None:
         Finding("pipe.json", "connector-file", "not a regular file"),
         Finding(tmp_path.name, "connector-file", "not a regular file"),
     ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any file")
+@settings(max_examples=40, deadline=None)
+@given(st.integers(0, 0o777), st.booleans())
+def test_random_modes_never_raise(mode: int, on_folder: bool) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        inner = Path(folder) / "c"
+        inner.mkdir()
+        assert run(inner) == []
+        target = inner if on_folder else inner / NAME
+        target.chmod(mode)
+        try:
+            result = check_connector(inner / NAME, inner / PROPS)
+        finally:
+            target.chmod(0o755)
+    readable = mode & 0o100 if on_folder else mode & 0o400
+    assert bool(result) != bool(readable)
+    assert all(f.rule == "connector-file" for f in result)
 
 
 def test_hostile_text_is_escaped_and_cut(tmp_path: Path) -> None:

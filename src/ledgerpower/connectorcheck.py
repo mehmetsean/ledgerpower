@@ -35,7 +35,7 @@ def no_constant(text: str) -> None:
 
 
 def filled(value: object) -> bool:
-    return isinstance(value, str) and value.strip() != ""
+    return isinstance(value, str) and "\x00" not in value and value.strip() != ""
 
 
 def mapping(value: object) -> dict[str, Any]:
@@ -137,6 +137,8 @@ class Checker:
             self.add("connector-shape", "paths is missing or empty")
             return
         for path, item in paths.items():
+            if path.startswith("x-"):
+                continue
             if not isinstance(item, dict):
                 self.add("connector-shape", f"path {clean(path)} is not an object")
                 continue
@@ -149,15 +151,15 @@ class Checker:
         seen: set[str] = set()
         for label, operation in operations(doc):
             operation_id = operation.get("operationId")
-            if not isinstance(operation_id, str) or not operation_id.strip():
+            if not filled(operation_id):
                 self.add("operation-id", f"{label} has no operationId")
-            elif operation_id.casefold() in seen:
+            elif str(operation_id).casefold() in seen:
                 self.add(
                     "operation-id",
-                    f"{label} repeats operationId {clean(operation_id)}",
+                    f"{label} repeats operationId {clean(str(operation_id))}",
                 )
             else:
-                seen.add(operation_id.casefold())
+                seen.add(str(operation_id).casefold())
             for key in ("summary", "description"):
                 if not filled(operation.get(key)):
                     self.add("operation-text", f"{label} has no {key}")
@@ -226,7 +228,7 @@ class Checker:
             ui = mapping(entry.get("uiDefinition"))
             for key in ("displayName", "description", "tooltip"):
                 value = ui.get(key)
-                if not isinstance(value, str) or not value.strip() or UNFILLED in value:
+                if not filled(value) or UNFILLED in str(value):
                     bad(f"uiDefinition {key} is empty or not filled in")
         color = root.get("iconBrandColor")
         if not isinstance(color, str) or COLOR_PATTERN.fullmatch(color) is None:
@@ -243,7 +245,7 @@ class Checker:
 
 def path_items(doc: dict[str, Any]) -> Iterator[tuple[str, dict[str, Any]]]:
     for path, item in mapping(doc.get("paths")).items():
-        if isinstance(item, dict):
+        if isinstance(item, dict) and not path.startswith("x-"):
             yield clean(path), item
 
 

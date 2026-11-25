@@ -162,6 +162,19 @@ def test_blank_ids_and_bad_payment_amounts_are_refused(
         open_rows(data, date(2025, 12, 31))
 
 
+@pytest.mark.parametrize("second", ["A", "a"])
+def test_repeated_invoice_id_is_refused(tmp_path: Path, second: str) -> None:
+    rows = f"A,2025-01-01,2025-02-01,1\n{second},2025-01-01,2025-02-01,1\n"
+    data = folder(tmp_path, rows, "")
+    with pytest.raises(SynthError, match=exact(f"invoice id {second} repeats")):
+        open_rows(data, date(2025, 12, 31))
+
+
+def test_payment_matches_an_invoice_id_in_another_case(tmp_path: Path) -> None:
+    data = folder(tmp_path, "A,2025-01-01,2025-02-01,1\n", "a,2025-01-02\n")
+    assert open_rows(data, date(2025, 12, 31)) == []
+
+
 def test_payment_file_without_amounts_is_refused(tmp_path: Path) -> None:
     data = folder(tmp_path, "A,2025-01-01,2025-02-01,1\n", "")
     (data / "ap_payments.csv").write_text("invoice_id,payment_date\n", encoding="utf-8")
