@@ -1,0 +1,589 @@
+import os
+import tempfile
+import xml.etree.ElementTree as ET
+from collections import Counter
+from pathlib import Path
+
+import pytest
+from hypothesis import HealthCheck, event, given, settings
+from hypothesis import strategies as st
+from tools.gen_entities import expected
+
+from ledgerpower.solutioncheck import MAX_BYTES, Finding, check_solution, main
+from tests.solution_support import (
+    APPROVER,
+    CLERK,
+    INVOICE,
+    READER,
+    SOURCE,
+    STUBS,
+    VENDOR,
+    VENDOR_LINKS,
+    add_privilege,
+    copy_solution,
+    edit,
+)
+
+READ_FILES = sorted(expected())
+
+
+def found(root: Path) -> list[tuple[str, str]]:
+    return [(f.file, f.rule) for f in check_solution(root)]
+
+
+def test_shipped_files_give_zero_findings() -> None:
+    assert len(READ_FILES) == 9
+    assert check_solution(SOURCE) == []
+
+
+def test_read_files_are_the_files_on_disk() -> None:
+    on_disk = {
+        p.relative_to(SOURCE).as_posix()
+        for folder in ("Entities", "Roles", "Other/Relationships")
+        for p in (SOURCE / folder).rglob("*.xml")
+        if "SavedQueries" not in p.parts
+    }
+    assert on_disk | {STUBS} == set(READ_FILES)
+
+
+CASES = [
+    pytest.param(
+        VENDOR,
+        "<Name>tzk_category</Name>",
+        "<Name>category</Name>",
+        [(VENDOR, "name-prefix")],
+        id="name without prefix",
+    ),
+    pytest.param(
+        VENDOR,
+        "<Name>tzk_category</Name>",
+        "<Name>tzk_Category</Name>",
+        [(VENDOR, "name-prefix")],
+        id="name with upper case",
+    ),
+    pytest.param(
+        VENDOR,
+        "<Name>tzk_category</Name>",
+        "<Name>tzk_vendorcode</Name>",
+        [(VENDOR, "name-unique")],
+        id="repeated column name",
+    ),
+    pytest.param(
+        INVOICE,
+        '<optionset Name="tzk_invoice_status">',
+        '<optionset Name="tzk_invoice">',
+        [(INVOICE, "name-unique")],
+        id="choice name repeats a table name",
+    ),
+    pytest.param(
+        VENDOR,
+        "PrimaryName|ValidForAdvancedFind",
+        "ValidForAdvancedFind",
+        [(VENDOR, "primary-name")],
+        id="no primary name",
+    ),
+    pytest.param(
+        VENDOR,
+        "<DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><MaxLength>50",
+        "<DisplayMask>PrimaryName|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><MaxLength>50",
+        [(VENDOR, "primary-name")],
+        id="two primary names",
+    ),
+    pytest.param(
+        INVOICE,
+        "<Type>nvarchar</Type><Name>tzk_vendorname</Name>",
+        "<Type>lookup</Type><Name>tzk_vendorname</Name>",
+        [(INVOICE, "lookup-target")],
+        id="lookup without relationship",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<ReferencedEntityName>tzk_vendor</ReferencedEntityName>",
+        "<ReferencedEntityName>tzk_other</ReferencedEntityName>",
+        [(INVOICE, "lookup-target"), (VENDOR_LINKS, "relationship-ends")],
+        id="lookup points outside the solution",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<ReferencedAttributeName>tzk_vendorid</ReferencedAttributeName>",
+        "<ReferencedAttributeName></ReferencedAttributeName>",
+        [(VENDOR_LINKS, "relationship-ends")],
+        id="relationship without referenced column",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<ReferencedAttributeName>tzk_vendorid</ReferencedAttributeName>",
+        "<ReferencedAttributeName>tzk_vendorcode</ReferencedAttributeName>",
+        [(VENDOR_LINKS, "relationship-ends")],
+        id="referenced column is not a key",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<ReferencingAttributeName>tzk_vendor</ReferencingAttributeName>",
+        "<ReferencingAttributeName>tzk_missing</ReferencingAttributeName>",
+        [(INVOICE, "lookup-target"), (VENDOR_LINKS, "relationship-ends")],
+        id="referencing column does not exist",
+    ),
+    pytest.param(
+        STUBS,
+        '  <EntityRelationship Name="tzk_vendor_tzk_invoice" />\n',
+        "",
+        [(VENDOR_LINKS, "relationship-ends")],
+        id="relationship not listed",
+    ),
+    pytest.param(
+        STUBS,
+        '  <EntityRelationship Name="tzk_vendor_tzk_invoice" />\n',
+        '  <EntityRelationship Name="tzk_vendor_tzk_invoice" />\n'
+        '  <EntityRelationship Name="tzk_ghost" />\n',
+        [(STUBS, "relationship-ends")],
+        id="relationship listed but not defined",
+    ),
+    pytest.param(
+        STUBS,
+        '  <EntityRelationship Name="tzk_vendor_tzk_invoice" />\n',
+        '  <EntityRelationship Name="tzk_vendor_tzk_invoice" />\n'
+        '  <EntityRelationship Name="tzk_vendor_tzk_invoice" />\n',
+        [],
+        id="a repeated stub is not an error by itself",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        '<EntityRelationship Name="tzk_vendor_tzk_invoice">',
+        '<EntityRelationship Name="tzk_invoice_tzk_approval">',
+        [(VENDOR_LINKS, "name-unique"), (STUBS, "relationship-ends")],
+        id="repeated relationship name",
+    ),
+]
+
+
+@pytest.mark.parametrize(("name", "old", "new", "want"), CASES)
+def test_one_negative_fixture_per_rule(
+    tmp_path: Path, name: str, old: str, new: str, want: list[tuple[str, str]]
+) -> None:
+    root = copy_solution(tmp_path / "s")
+    edit(root, name, old, new)
+    assert sorted(found(root)) == sorted(want)
+
+
+ROLE_CASES = [
+    pytest.param(
+        CLERK,
+        "prvDeletetzk_invoice",
+        "Global",
+        [(CLERK, "role-delete")],
+        id="global delete",
+    ),
+    pytest.param(
+        READER,
+        "prvDeletetzk_vendor",
+        "Global",
+        [(READER, "role-delete"), (READER, "role-reader-write")],
+        id="reader with global delete",
+    ),
+    pytest.param(
+        CLERK, "prvDeletetzk_invoice", "Local", [], id="local delete is allowed"
+    ),
+    pytest.param(
+        CLERK,
+        "prvWritetzk_approval",
+        "Local",
+        [(CLERK, "role-approval-write")],
+        id="clerk writes approval",
+    ),
+    pytest.param(
+        CLERK,
+        "prvAppendtzk_approval",
+        "Basic",
+        [(CLERK, "role-approval-write")],
+        id="clerk appends approval",
+    ),
+    pytest.param(
+        APPROVER,
+        "prvCreatetzk_invoice",
+        "Local",
+        [(APPROVER, "role-invoice-create")],
+        id="approver creates invoice",
+    ),
+    pytest.param(
+        APPROVER,
+        "prvWritetzk_invoice",
+        "Basic",
+        [],
+        id="approver may write an invoice",
+    ),
+    pytest.param(
+        READER,
+        "prvWritetzk_vendor",
+        "Local",
+        [(READER, "role-reader-write")],
+        id="reader writes",
+    ),
+    pytest.param(
+        READER,
+        "prvReadtzk_other",
+        "Global",
+        [(READER, "role-privilege")],
+        id="privilege on a table outside the solution",
+    ),
+    pytest.param(
+        READER,
+        "prvReadtzk_vendor",
+        "Everyone",
+        [(READER, "role-privilege")],
+        id="unknown level",
+    ),
+    pytest.param(
+        READER,
+        "prvFlytzk_vendor",
+        "Basic",
+        [(READER, "role-privilege")],
+        id="unknown verb",
+    ),
+    pytest.param(
+        READER,
+        "prvReadtzk_vendor\n",
+        "Basic",
+        [(READER, "role-privilege")],
+        id="trailing newline in a privilege name",
+    ),
+]
+
+
+@pytest.mark.parametrize(("role", "privilege", "level", "want"), ROLE_CASES)
+def test_role_rules(
+    tmp_path: Path,
+    role: str,
+    privilege: str,
+    level: str,
+    want: list[tuple[str, str]],
+) -> None:
+    root = copy_solution(tmp_path / "s")
+    add_privilege(root, role, privilege, level)
+    assert sorted(found(root)) == sorted(want)
+
+
+def test_role_without_a_table_is_a_finding(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    edit(
+        root,
+        READER,
+        '    <RolePrivilege name="prvReadtzk_approval" level="Global" />\n',
+        "",
+    )
+    result = check_solution(root)
+    assert result == [
+        Finding(
+            READER,
+            "role-table-missing",
+            "role Ledgerpower Reader has no privilege on tzk_approval",
+        )
+    ]
+
+
+def test_missing_role_is_a_finding(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).unlink()
+    assert check_solution(root) == [
+        Finding("Roles", "role-missing", "no role named for reader")
+    ]
+
+
+def test_repeated_role_name_is_a_finding(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    data = (root / READER).read_bytes()
+    (root / "Roles" / "Copy.xml").write_bytes(data)
+    assert found(root) == [(READER, "name-unique")]
+
+
+def test_removing_a_table_file_is_seen_in_every_part(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / VENDOR).unlink()
+    rules = Counter(rule for _, rule in found(root))
+    assert rules == {
+        "file": 1,
+        "lookup-target": 1,
+        "relationship-ends": 1,
+        "role-privilege": 7,
+    }
+
+
+def test_shapeless_entity_is_a_finding(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / VENDOR).write_text("<Entity><Name></Name></Entity>", encoding="utf-8")
+    assert found(root)[0] == (VENDOR, "xml-shape")
+
+
+def test_wrong_root_tag_is_a_finding(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).write_text('<Other name="x" />', encoding="utf-8")
+    assert (READER, "xml-shape") in found(root)
+
+
+def test_missing_folder_is_a_finding(tmp_path: Path) -> None:
+    assert check_solution(tmp_path / "nothing") == [
+        Finding("", "root", "solution folder not found or a link")
+    ]
+
+
+def test_link_to_the_folder_is_a_finding(tmp_path: Path) -> None:
+    copy_solution(tmp_path / "real")
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    assert check_solution(tmp_path / "link")[0].rule == "root"
+
+
+def test_empty_folder_reports_each_missing_part(tmp_path: Path) -> None:
+    (tmp_path / "empty").mkdir()
+    assert sorted(found(tmp_path / "empty")) == [
+        ("Other/Relationships.xml", "file"),
+        ("Roles", "role-missing"),
+        ("Roles", "role-missing"),
+        ("Roles", "role-missing"),
+    ]
+
+
+def test_doctype_is_refused(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    bomb = '<!DOCTYPE a [<!ENTITY x "yyyy">]><Role name="x">&x;</Role>'
+    (root / READER).write_text(bomb, encoding="utf-8")
+    assert (READER, "xml-parse") in found(root)
+
+
+def test_entity_without_doctype_is_refused_too(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).write_text(
+        '<Role name="a"><!ENTITY x "y"></Role>', encoding="utf-8"
+    )
+    assert (READER, "xml-parse") in found(root)
+
+
+def test_link_file_is_refused(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    target = tmp_path / "outside.xml"
+    target.write_bytes((root / READER).read_bytes())
+    (root / READER).unlink()
+    (root / READER).symlink_to(target)
+    assert (READER, "file") in found(root)
+
+
+def test_link_folder_is_refused(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    other = tmp_path / "other"
+    other.mkdir()
+    (root / "Entities" / "tzk_link").symlink_to(other)
+    assert ("Entities/tzk_link", "file") in found(root)
+
+
+def test_pipe_instead_of_file_is_refused(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).unlink()
+    os.mkfifo(root / READER)
+    result = check_solution(root)
+    assert Finding(READER, "file", "not a regular file") in result
+
+
+def test_folder_instead_of_file_is_refused(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).unlink()
+    (root / READER).mkdir()
+    assert Finding(READER, "file", "not a regular file") in check_solution(root)
+
+
+def test_size_limit_has_an_exact_edge(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    filler = " " * (MAX_BYTES - len(b'<Role name="Ledgerpower Reader"></Role>'))
+    body = f'<Role name="Ledgerpower Reader">{filler}</Role>'
+    (root / READER).write_text(body, encoding="utf-8")
+    assert len(body.encode()) == MAX_BYTES
+    assert (READER, "file") not in found(root)
+    (root / READER).write_text(body + " ", encoding="utf-8")
+    message = f"file is larger than {MAX_BYTES} bytes"
+    assert Finding(READER, "file", message) in check_solution(root)
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any file")
+def test_unreadable_file_is_refused(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).chmod(0)
+    try:
+        assert (READER, "file") in found(root)
+    finally:
+        (root / READER).chmod(0o644)
+
+
+def test_hostile_file_name_is_escaped(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    name = "bad\x1b[31m‮name" + "x" * 200 + ".xml"
+    (root / "Roles" / name).write_text("<Role", encoding="utf-8")
+    hits = [f for f in check_solution(root) if f.rule == "xml-parse"]
+    assert len(hits) == 1
+    assert hits[0].file.isascii()
+    assert hits[0].file.isprintable()
+    assert "\\x1b" in hits[0].file
+    assert len(hits[0].file) <= 80
+
+
+def test_cli_prints_ok_for_the_shipped_files(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    assert main([str(SOURCE)]) == 0
+    assert capsys.readouterr().out == "solution check ok\n"
+
+
+def test_cli_prints_each_finding(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    root = copy_solution(tmp_path / "s")
+    add_privilege(root, CLERK, "prvDeletetzk_invoice", "Global")
+    assert main([str(root)]) == 1
+    message = "role Ledgerpower Clerk can delete tzk_invoice organization wide"
+    assert capsys.readouterr().out == f"{CLERK}: role-delete: {message}\n"
+
+
+@pytest.mark.parametrize("args", [[], ["a", "b"]])
+def test_cli_usage_error(args: list[str], capsys: pytest.CaptureFixture[str]) -> None:
+    assert main(args) == 2
+    assert "usage" in capsys.readouterr().out
+
+
+def naive_parse_fails(data: bytes) -> bool:
+    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+        return True
+    try:
+        ET.fromstring(data)
+    except Exception:
+        return True
+    return False
+
+
+@pytest.fixture(scope="module")
+def originals() -> dict[str, bytes]:
+    return {name: (SOURCE / name).read_bytes() for name in READ_FILES}
+
+
+@settings(
+    max_examples=60,
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
+)
+@given(st.sampled_from(READ_FILES), st.binary(max_size=300))
+def test_random_bytes_never_raise_and_agree_with_a_plain_parse(
+    originals: dict[str, bytes], name: str, data: bytes
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for key, value in originals.items():
+            path = root / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(value)
+        (root / name).write_bytes(data)
+        result = check_solution(root)
+    parse_hits = [f for f in result if f.rule == "xml-parse" and f.file == name]
+    bad = naive_parse_fails(data)
+    event(f"parse fails: {bad}")
+    assert bool(parse_hits) == bad
+    assert all(isinstance(f, Finding) for f in result)
+
+
+@settings(
+    max_examples=60,
+    deadline=None,
+    suppress_health_check=[HealthCheck.function_scoped_fixture],
+)
+@given(st.sampled_from(READ_FILES), st.data())
+def test_cut_off_xml_gives_a_finding_for_that_file(
+    originals: dict[str, bytes], name: str, data: st.DataObject
+) -> None:
+    whole = originals[name].rstrip()
+    cut = data.draw(st.integers(min_value=0, max_value=len(whole) - 1))
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for key, value in originals.items():
+            path = root / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(value)
+        (root / name).write_bytes(whole[:cut])
+        result = check_solution(root)
+    assert Finding(name, "xml-parse", "XML is not well formed") in result
+
+
+@settings(max_examples=40, deadline=None)
+@given(
+    st.sampled_from(READ_FILES),
+    st.integers(min_value=0, max_value=0o777),
+    st.booleans(),
+)
+def test_random_modes_never_raise(
+    originals: dict[str, bytes], name: str, mode: int, on_folder: bool
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        for key, value in originals.items():
+            path = root / key
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(value)
+        target = (root / name).parent if on_folder else root / name
+        target.chmod(mode)
+        try:
+            result = check_solution(root)
+        finally:
+            target.chmod(0o755)
+        assert isinstance(result, list)
+
+
+VERBS = ["Create", "Read", "Write", "Delete", "Append", "AppendTo", "Assign", "Share"]
+TABLES = ["tzk_vendor", "tzk_invoice", "tzk_approval"]
+privileges = st.lists(
+    st.tuples(
+        st.sampled_from(VERBS),
+        st.sampled_from(TABLES),
+        st.sampled_from(["Basic", "Local", "Deep", "Global"]),
+    ),
+    max_size=12,
+)
+
+
+def naive_expected(word: str, rows: list[tuple[str, str, str]]) -> Counter[str]:
+    result: Counter[str] = Counter()
+    for verb, table, level in rows:
+        result["role-delete"] += verb == "Delete" and level == "Global"
+        result["role-approval-write"] += (
+            word == "clerk" and table == "tzk_approval" and verb != "Read"
+        )
+        result["role-invoice-create"] += (
+            word == "approver" and table == "tzk_invoice" and verb == "Create"
+        )
+        result["role-reader-write"] += word == "reader" and verb != "Read"
+    touched = {table for _, table, _ in rows}
+    result["role-table-missing"] += len(set(TABLES) - touched)
+    return +result
+
+
+def write_role(root: Path, word: str, rows: list[tuple[str, str, str]]) -> None:
+    items = "".join(
+        f'<RolePrivilege name="prv{v}{t}" level="{lv}" />' for v, t, lv in rows
+    )
+    text = f'<Role id="x" name="Ledgerpower {word.title()}">'
+    text += f"<RolePrivileges>{items}</RolePrivileges></Role>"
+    (root / f"Roles/Ledgerpower {word.title()}.xml").write_text(text, encoding="utf-8")
+
+
+@settings(max_examples=80, deadline=None)
+@given(privileges, privileges, privileges)
+def test_role_rules_match_a_naive_count(
+    clerk: list[tuple[str, str, str]],
+    approver: list[tuple[str, str, str]],
+    reader: list[tuple[str, str, str]],
+) -> None:
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder) / "s"
+        copy_solution(root)
+        sets = {"clerk": clerk, "approver": approver, "reader": reader}
+        for word, rows in sets.items():
+            write_role(root, word, rows)
+        result = Counter(f.rule for f in check_solution(root))
+    want: Counter[str] = Counter()
+    for word, rows in sets.items():
+        want += naive_expected(word, rows)
+    event(f"findings: {sum(want.values()) > 0}")
+    assert result == want
