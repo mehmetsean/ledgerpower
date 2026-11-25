@@ -37,10 +37,12 @@ jobs:
       - run: make types
       - run: make dashes
       - run: make test
+      - run: make solution
       - run: make node-lint
       - run: make node-types
       - run: make node-test
       - run: make node-build
+      - run: make pack
 
   ci:
     name: ci
