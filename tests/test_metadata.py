@@ -7,10 +7,13 @@ ROOT = Path(__file__).resolve().parent.parent
 LICENSE_LINE = "Copyright (c) 2026 Mehmet Tuzunkan. All rights reserved."
 
 
-def test_license_file_starts_with_the_notice() -> None:
-    assert (ROOT / "LICENSE").read_text(encoding="utf-8").splitlines()[
-        0
-    ] == LICENSE_LINE
+def test_license_is_the_template_with_the_year() -> None:
+    template = (ROOT / "tests" / "fixtures" / "license_template.txt").read_text(
+        encoding="utf-8"
+    )
+    expected = template.replace("YEAR", "2026")
+    assert (ROOT / "LICENSE").read_text(encoding="utf-8") == expected
+    assert expected.splitlines()[0] == LICENSE_LINE
 
 
 def test_pyproject_license_fields() -> None:
@@ -19,20 +22,6 @@ def test_pyproject_license_fields() -> None:
     assert project["license"] == "LicenseRef-Proprietary"
     assert project["license-files"] == ["LICENSE"]
     assert not any(c.startswith("License ::") for c in project.get("classifiers", []))
-
-
-def test_package_json_is_private_and_proprietary() -> None:
-    data = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    assert data["private"] is True
-    assert data["license"] == "LicenseRef-Proprietary"
-
-
-def test_node_version_file_meets_the_engines_range() -> None:
-    data = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-    match = re.fullmatch(r">=([0-9]+)", data["engines"]["node"])
-    assert match is not None
-    major = int((ROOT / ".nvmrc").read_text(encoding="utf-8").strip())
-    assert major >= int(match.group(1))
 
 
 def test_cli_is_pinned_to_an_exact_version() -> None:
@@ -47,6 +36,30 @@ def test_cli_is_pinned_to_an_exact_version() -> None:
 def test_sdk_is_pinned_in_global_json() -> None:
     data = json.loads((ROOT / "global.json").read_text(encoding="utf-8"))
     assert re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", data["sdk"]["version"])
+    assert data["sdk"]["rollForward"] == "latestPatch"
+
+
+def test_nuget_sources_are_cleared_and_only_nuget_org_is_mapped() -> None:
+    text = (ROOT / "NuGet.config").read_text(encoding="utf-8")
+    assert "<clear />" in text
+    assert re.findall(r'<add key="([^"]+)"', text) == ["nuget.org"]
+    assert "<packageSourceMapping>" in text
+
+
+def test_workflow_actions_are_pinned_to_full_hashes() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    uses = re.findall(r"uses: (\S+)", text)
+    assert len(uses) == 3
+    assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uses)
+    assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
+
+
+def test_python_install_uses_hashes() -> None:
+    make = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "--require-hashes -r requirements-dev.txt" in make
+    reqs = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+    assert "--hash=sha256:" in reqs
+    assert "hatchling==1.33.0" in reqs
 
 
 def test_solution_identity_is_the_documented_one() -> None:

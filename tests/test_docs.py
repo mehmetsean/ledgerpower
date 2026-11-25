@@ -7,17 +7,20 @@ DOCS = [
     ROOT / "SECURITY.md",
     ROOT / "CHANGELOG.md",
     ROOT / "docs" / "local-limits.md",
+    ROOT / "docs" / "spec.md",
+    ROOT / "THIRD_PARTY_NOTICES.md",
     *sorted((ROOT / "docs" / "adr").glob("*.md")),
 ]
 PATH_PREFIXES = ("docs/", "tests/", "src/", "solution/", ".config/", ".github/")
 ROOT_FILES = (
     "Makefile",
     "global.json",
-    ".nvmrc",
-    "package.json",
+    "NuGet.config",
+    "requirements-dev.txt",
     "THIRD_PARTY_NOTICES.md",
 )
 GLOBS = ("*", "<")
+PLANNED = {"spec.md"}
 
 
 def read(path: Path) -> str:
@@ -37,6 +40,8 @@ def test_every_named_make_target_exists() -> None:
     targets = make_targets()
     found = 0
     for doc in DOCS:
+        if doc.name in PLANNED:
+            continue
         for name in re.findall(r"`make ([a-z-]+)", read(doc)):
             found += 1
             assert name in targets, f"{doc.name}: make {name}"
@@ -46,6 +51,8 @@ def test_every_named_make_target_exists() -> None:
 def test_every_named_path_exists() -> None:
     found = 0
     for doc in DOCS:
+        if doc.name in PLANNED:
+            continue
         for token in re.findall(r"`([^`\s]+)`", read(doc)):
             if any(c in token for c in GLOBS):
                 continue
@@ -81,4 +88,5 @@ def test_workflow_runner_covers_every_job() -> None:
     assert len(jobs) == 2
     assert len(runs_on) == 2
     assert runs_on[0] == runs_on[1]
+    assert """fromJSON('["self-hosted","tuzunko-local"]')""" in runs_on[0]
     assert text.count("timeout-minutes:") == 2

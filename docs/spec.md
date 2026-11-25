@@ -4,11 +4,11 @@ Status: v0.1 is in progress. Built: the repository scaffold, the pinned Power Pl
 
 ## Problem
 
-Most Power Platform work lives in a browser designer, so most example projects are screenshots plus an exported zip. A reader cannot see how the parts fit, cannot run a test, and cannot tell what was ever checked.
+Most Power Platform work lives in a browser designer, so most example projects are screenshots plus an exported zip. A reader cannot see how the parts fit, cannot run a test, and cannot tell what was ever checked. ledgerpower is planned to keep every part as text in source control, so a reader can see how the parts fit, run a test, and tell what was checked.
 
 ledgerpower is planned to be a small Power Platform solution for accounts payable, kept as text in source control: a code component, a custom connector with its API, an approval flow, Dataverse tables and security roles, Power Fx formulas, and the files a release needs. Every part that a free local tool can build or test is planned to be built and tested on a laptop. Every part that needs a live environment is planned to be written, checked as text and labeled.
 
-Three labels are used everywhere, the same as in the sister project ledgersnow:
+Three labels are used everywhere, used in this repo:
 
 - "Ran locally": the code ran on this machine. The README says on what (Node, a browser, the open-source Power Fx interpreter, a local web server).
 - "Checked as text": a parser or a rule checker read the file. Nothing executed it.
@@ -31,7 +31,7 @@ Vendor invoices at or above a threshold need a second person to approve them bef
 1. A solution project that the Power Platform CLI packs into a zip and unpacks again on macOS, with a round trip test.
 2. A code component in TypeScript, `AgingBuckets`: a dataset component that groups open invoices into Current, 1 to 30, 31 to 60, 61 to 90 and over 90 days past due, with a total per bucket, a bar per bucket and a table a keyboard and a screen reader can use.
 3. Dataverse tables as solution files: `tzk_vendor`, `tzk_invoice`, `tzk_approval`, one to many relationships, one choice column for status, three security roles (clerk, approver, reader), and a minimal model-driven app with one view that binds the component (plain XML under AppModules, AppModuleSiteMaps and Entities).
-4. A custom connector: a Swagger 2.0 definition and a properties file for a small read-only API over the synthetic data. The API is in the repo and has tests.
+4. A custom connector: a Swagger 2.0 definition and a properties file for a small read-only API over the synthetic data. The API is planned to be in the repo with tests.
 5. A Power Automate cloud flow definition: when an invoice row is created at or above the threshold, start an approval, write the decision to `tzk_approval`, update the invoice status, and take a failure path when a step fails.
 6. Power Fx formulas kept as text with test cases, run by the open-source interpreter.
 7. Release files: environment variable definitions, connection references, a deployment settings file, version stamping, and CI that packs the solution and keeps the zip as a build artifact.
@@ -52,7 +52,7 @@ A canvas or model-driven app that hosts the component, a plug-in, a webhook trig
 
 ## Data
 
-Synthetic data only, from synthbiz at the same pinned commit ledgersnow uses (tag `v0.3.0`; the hash goes into DATA.md and pyproject). Generate command:
+Synthetic data only, from synthbiz (tag `v0.3.0`; the hash is planned to go into DATA.md and pyproject). Generate command:
 
 ```
 synthbiz generate --seed 42 --months 12 --size small --anomaly-rate 0.02 --out data/csv
@@ -76,22 +76,22 @@ Facts below were read from Microsoft Learn, NuGet and the npm registry on 2026-1
 - The Power Platform CLI installs as a .NET tool on Windows, Linux and macOS (`dotnet tool install Microsoft.PowerApps.CLI.Tool`), with .NET 10 recommended. The SDK is pinned in global.json and the CLI in `.config/dotnet-tools.json`. The Makefile sets DOTNET_CLI_TELEMETRY_OPTOUT=1 and `make setup` runs `pac telemetry disable` (built; see docs/local-limits.md for what was observed). (learn.microsoft.com/power-platform/developer/howto/install-cli-net-tool)
 - Local file commands, by their documented parameters: `pac solution init`, `pack`, `unpack`, `add-reference`, `version`, `create-settings`, `pac pcf init`, `pac pcf version`, `pac connector init`. Commands that need an environment: `pac solution import`, `export`, `clone`, `sync`, `list`, `publish`, `delete`, `upgrade`, `online-version`, `add-solution-component`, `pac pcf push`, `pac connector create`, `update`, `download`, `list`. `pac solution check` uploads the zip to the checker service, so it is not a local check. The pages do not say whether the local commands refuse to run without a sign-in profile. docs/local-limits.md records the result of trying each one. (learn.microsoft.com/power-platform/developer/cli/reference/solution, /pcf, /connector)
 - Two source layouts exist. The older XML layout has `Other/Solution.xml` and `Other/Customizations.xml` and is what `pac solution init` and `unpack` write. The YAML layout (`solutions/<name>/solution.yml`, `publishers/`, component folders) is what Git integration and `pac solution clone` write, and needs CLI 2.4.1 or later. The reference table says the `modernflows/` folder and canvas app source are supported in the YAML layout only. Cloud flows themselves live in the older XML layout too, as `Workflows/<Name>-<GUID>.json` plus a `<Workflow>` entry with Category 5 in `Customizations.xml`. The same page warns that a pack that succeeds does not show that the import succeeds. (learn.microsoft.com/power-platform/alm/solution-source-control-yaml-format, /solution-packager-tool)
-- Code components: `pac pcf init --template dataset`, `npm run build` (pcf-scripts validates the manifest, runs ESLint, bundles with webpack), `npm start watch` (a local test harness in the browser). pcf-scripts 1.51.1 needs Node 20 or later and ships no test runner for component code. The harness does not support web API calls, dataset paging, sorting and filtering, navigation and utility calls, choice and lookup metadata, or model-driven specifics. It loads a CSV by hand on every reload. (learn.microsoft.com/power-apps/developer/component-framework/implementing-controls-using-typescript, /debugging-custom-controls)
+- Code components: `pac pcf init --template dataset`, `npm run build` (pcf-scripts validates the manifest, runs ESLint, bundles with webpack), `npm start watch` (a local test harness in the browser). pcf-scripts 1.51.1 (npmjs.com/package/pcf-scripts/v/1.51.1) needs Node 20 or later and ships no test runner for component code. The harness does not support web API calls, dataset paging, sorting and filtering, navigation and utility calls, choice and lookup metadata, or model-driven specifics. It loads a CSV by hand on every reload. (learn.microsoft.com/power-apps/developer/component-framework/implementing-controls-using-typescript, /debugging-custom-controls)
 - Custom connectors need OpenAPI 2.0. Version 3.0 is not supported. The file must be under 1 MB, header names and values must be ASCII, and when several security definitions exist the first one is used. (learn.microsoft.com/connectors/custom-connectors/define-openapi-definition)
 - A deployment settings file has `EnvironmentVariables` (SchemaName, Value) and `ConnectionReferences` (LogicalName, ConnectionId, ConnectorId). `pac solution create-settings` writes it from a zip or a folder, and `pac solution import --settings-file` reads it. (learn.microsoft.com/power-platform/alm/conn-ref-env-variables-build-tools)
-- Power Fx: `Microsoft.PowerFx.Interpreter` 1.8.1 on NuGet, MIT, targets .NET Standard 2.0. It evaluates formulas in process with no service.
+- Power Fx: `Microsoft.PowerFx.Interpreter` 1.8.1 on NuGet (nuget.org/packages/Microsoft.PowerFx.Interpreter/1.8.1), MIT, targets .NET Standard 2.0. It evaluates formulas in process with no service.
 - Test Engine: deprecated in April 2026 in favor of Playwright samples. `pac test run` is marked deprecated and needs an environment id and a tenant id. It is not used. (learn.microsoft.com/power-platform/important-changes-coming, /developer/cli/reference/test)
 - Free environments: since 2026-11-15, signing up for the Power Apps Developer Plan no longer creates a developer environment. Unmanaged developer environments are suspended from 2026-12-15 and deleted from 2027-01-15. Managed developer environments need a premium license. Standard trial environments stay: 30 days, one extension of 30 days, deleted after that, cannot be backed up or copied. A work account gives the full trial; a consumer account cannot open the admin center. (learn.microsoft.com/power-platform/important-changes-coming, /admin/trial-environments)
 
 Choices (the design is planned and not built unless marked built):
 
 - Solution layout. (a) YAML layout written by hand: it holds cloud flows, but no local command creates it, so every file would be a guess. (b) Planned choice: start from `pac solution init` (XML layout with a `.cdsproj`, built with `dotnet build`, the component added with `pac solution add-reference`). The flow goes into `solution/src/Workflows/` as a solution-aware cloud flow (planned) and is packed in the zip. A spike with the YAML layout is recorded in ADR 0001 (built); nothing depends on it.
-- Code component. (a) React with platform libraries. (b) Planned choice: a standard dataset component with plain DOM code. Less code to explain, no framework version to track, a small bundle. Three files: `aging.ts` (pure function), `view.ts` (model to DOM), `index.ts` (the four lifecycle methods and nothing else).
+- Code component. (a) React with platform libraries. (b) Planned choice: a standard dataset component with plain DOM code. Less code to explain, no framework version to track, a small bundle. Three files are planned: `aging.ts` (pure function), `view.ts` (model to DOM), `index.ts` (the four lifecycle methods and nothing else).
 - Component tests and demo. The harness cannot be scripted and forgets its CSV, so it is a manual check only. Planned choice: unit tests with vitest and jsdom on `aging.ts`, `view.ts` and the lifecycle (with a small typed fake of the context that covers only what the component reads), and a static demo page that mounts the same built class with that fake and synthbiz rows.
 - Connector definition. The API framework would generate OpenAPI 3. Planned choice: write the Swagger 2.0 file by hand, and test the API against it (every response is validated against the schema in the file), so the two cannot drift.
 - Flow checks. No local runtime for cloud flows exists. Planned choice: a JSON Schema check of the definition, a static checker, and a small simulator of the subset the flow uses (trigger condition, `runAfter`, condition branches, the six or so expression functions used). The simulator is our reading of the documentation and is labeled as a model in every test name and in the README.
 - Power Fx. (a) Reimplement the formulas in another language and call that a test. (b) Planned choice: run the real formulas on the open-source interpreter from a small .NET test project. The interpreter is not the canvas or Dataverse runtime, so data functions, navigation and delegation are out of scope and listed.
-- Toolchains. Three are used on purpose: Node (component), Python (API, checkers, synthbiz), .NET (the CLI and Power Fx). Each is behind one Makefile target. The cost is a longer setup, which `make setup` and docs/setup.md cover.
+- Toolchains. Three are planned on purpose: Node (component), Python (API, checkers, synthbiz), .NET (the CLI and Power Fx). Each is behind one Makefile target. The cost is a longer setup, which `make setup` covers. A docs/setup.md is planned.
 - CLI version. Pinned as a local .NET tool in `.config/dotnet-tools.json` and restored with `dotnet tool restore`, so CI and laptops use the same version.
 
 ## What is checked locally, against what, and what never ran on the service
@@ -100,22 +100,22 @@ Choices (the design is planned and not built unless marked built):
 | --- | --- | --- |
 | Solution pack and unpack | Ran locally with the CLI on macOS | Round trip: pack, unpack to a temp folder, compare file lists and normalized content |
 | Import, publish, dependency resolution, solution checker | Never run | Proof script only |
-| Component logic and rendering | Ran locally (Node, jsdom, headless browser) | Unit, property and accessibility tests |
-| Component manifest | Ran locally (`pcf-scripts build` validates it) | The build fails on a bad manifest |
+| Planned: Component logic and rendering | Ran locally (Node, jsdom, headless browser) | Unit, property and accessibility tests |
+| Planned: Component manifest | Ran locally (`pcf-scripts build` validates it) | The build fails on a bad manifest |
 | Component inside a model-driven or canvas app, real dataset paging and sorting | Never run | Proof step and screenshots |
-| Table, column, relationship and role files | Checked as text | Local validator (rules below). No Dataverse reads them |
+| Planned: Table, column, relationship and role files | Checked as text | Local validator (rules below). No Dataverse reads them |
 | Role enforcement, row ownership, sharing | Never run | Proof step with two users, if the trial allows two |
-| Swagger 2.0 definition | Checked as text; API ran locally | Spectral lint, own connector rules, contract tests on localhost |
+| Planned: Swagger 2.0 definition | Checked as text; API ran locally | Spectral lint, own connector rules, contract tests on localhost |
 | Connector created in an environment, connection, a real call | Never run | Proof step; needs a reachable host (see Open risks) |
-| Flow definition | Checked as text; simulated locally as a model | Schema, static checker, simulator cases |
+| Planned: Flow definition | Checked as text; simulated locally as a model | Schema, static checker, simulator cases |
 | Flow run, approval email or Teams card, retries, throttling | Never run | Proof step |
-| Power Fx formulas | Ran locally on the open-source interpreter | Case tables shared with the TypeScript and Python code |
+| Planned: Power Fx formulas | Ran locally on the open-source interpreter | Case tables shared with the TypeScript and Python code |
 | Formulas inside an app or a Dataverse formula column | Never run | Not in v0.1 |
-| Deployment settings, environment variables, connection references | Checked as text; `create-settings` ran locally if it works offline | Cross-reference checker |
+| Planned: Deployment settings, environment variables, connection references | Checked as text; `create-settings` ran locally if it works offline | Cross-reference checker |
 
 docs/local-limits.md holds this table plus the result for every CLI command tried.
 
-## Modules and typed public APIs
+## Modules and typed public APIs (planned, not built)
 
 TypeScript (`component/AgingBuckets/`, `strict` on, no `any`):
 
@@ -136,7 +136,7 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 
 .NET (`powerfx/LedgerPower.Fx.Tests/`, nullable on): one xunit project that loads `formulas/*.fx.yaml` (name, formula, inputs, expected) and evaluates each case.
 
-## Local validator rules (first set)
+## Local validator rules (first set; planned, not built)
 
 - Every schema name starts with `tzk_`, uses allowed characters and is unique. Every table has a primary name column. Every lookup points to a table in the solution. Every relationship has both ends.
 - No role has organization-wide delete. The clerk role cannot write `tzk_approval`. The approver role cannot create `tzk_invoice`. The reader role has read only. Every table in the solution appears in every role.
@@ -144,13 +144,13 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 - Flow: every `runAfter` target exists, no cycle, every action is reachable, the approval action has a failure or timeout branch, every connection reference used exists in the solution, every environment variable read exists, no literal URL, id or email in the definition, every Dataverse column named exists in the table files.
 - Settings: every environment variable and connection reference in the solution appears once in the settings file, and nothing else does. Connection ids are empty in the repo.
 
-## Algorithm complexity
+## Algorithm complexity (planned, not built)
 
 `buildBuckets`: one pass, O(n) time, O(1) extra memory for five buckets. `render`: O(b) nodes for b buckets. Validator: O(files plus references) with hash maps for names. Flow checker: O(actions plus edges) by topological sort. Simulator: O(actions) per run; the expression parser is one pass over the text. Mutation run: O(m times the validator) for m planted copies.
 
-## Tests
+## Tests (planned; only the round trip test is built)
 
-At most 2 parallel workers everywhere: `vitest --maxWorkers 2`, `pytest -n 2`, `dotnet test -m:2`. Coverage target 90 percent of lines for the TypeScript and Python code.
+At most 2 parallel workers are planned everywhere: `vitest --maxWorkers 2`, `pytest -n 2`, `dotnet test -m:2`. Coverage target 90 percent of lines for the TypeScript and Python code.
 
 - Component: bucket edges (0, 1, 30, 31, 60, 61, 90, 91 days, a due date in the future, a leap day); an empty dataset shows an empty state; totals equal an independent sum; lifecycle (`init`, `updateView` twice, `destroy` removes listeners); a dataset still loading renders nothing broken. axe run on the rendered markup in jsdom and on the demo page at desktop and phone widths.
 - Property tests (fast-check): the sum of bucket totals equals the sum of inputs; every invoice lands in exactly one bucket; the result does not depend on row order; moving `asOf` one day later never moves an invoice to a younger bucket.
@@ -162,14 +162,14 @@ At most 2 parallel workers everywhere: `vitest --maxWorkers 2`, `pytest -n 2`, `
 - Regression: golden bucket totals for seed 42, with hand-derived totals for a five invoice fixture beside them.
 - Proof script: `--dry-run` prints every command and touches nothing; the test compares the printed list with a stored one.
 
-## Benchmark
+## Benchmark (planned, not built)
 
 Two measured numbers make sense here, and both are stated with their limits.
 
-1. Planted defects (`benchmarks/planted.py`): the mutator plants one labeled defect per copy of the solution (a dangling `runAfter`, a missing connection reference, an unknown column, a role with too much privilege, a missing `x-ms-summary`, and so on). Baseline: "well-formed XML and JSON plus a successful pack". Candidate: the validators. Reported: defects found out of defects planted for each, and findings on the clean solution (must be zero). This shows what the checkers add over a plain pack. It does not show what an import would catch.
+1. Planted defects (`benchmarks/planted.py`): the mutator is planned to plant one labeled defect per copy of the solution (a dangling `runAfter`, a missing connection reference, an unknown column, a role with too much privilege, a missing `x-ms-summary`, and so on). Baseline: "well-formed XML and JSON plus a successful pack". Candidate: the validators. Reported: defects found out of defects planted for each, and findings on the clean solution (must be zero). This shows what the checkers add over a plain pack. It does not show what an import would catch.
 2. `buildBuckets` against a filter per bucket on 1 thousand, 10 thousand and 100 thousand synthetic rows, median of 5 runs, plus the production bundle size in bytes.
 
-No speed claim is made about the service. docs/benchmark.md prints the machine line and the exact commands. `scripts/reproduce_readme.py --check` recomputes every number in the README.
+No speed claim is made about the service. docs/benchmark.md is planned to print the machine line and the exact commands. `scripts/reproduce_readme.py --check` is planned to recompute every number in the README.
 
 ## Demo
 
@@ -187,7 +187,7 @@ ADRs 0001 and 0007 are written. The others are planned.
 
 ## Real-platform proof (planned, never run by tests, CI or build work)
 
-`python -m ledgerpower.proof.run` reads the environment URL, tenant id and either a service principal (application id and secret) or nothing (interactive sign-in) from environment variables only. It refuses to start if the URL host does not end in `.dynamics.com`, or without `--yes`.
+`python -m ledgerpower.proof.run` is planned to read the environment URL, tenant id and either a service principal (application id and secret) or nothing (interactive sign-in) from environment variables only. It is planned to refuse to start if the URL host does not end in `.dynamics.com`, or without `--yes`.
 
 1. Preflight: print the plan. `pac auth create`, `pac org who`. Stop if a solution named `ledgerpower` already exists.
 2. Create the Dataverse and Approvals connections by click. `make pack`, fill ConnectionId values in the settings copy, then `pac solution import --path out/ledgerpower.zip --settings-file <filled copy outside the repo> --publish-changes`.
@@ -198,21 +198,23 @@ ADRs 0001 and 0007 are written. The others are planned.
 7. Evidence goes to `evidence/<UTC timestamp>/` (ignored by git): `results.json` and `screenshots.md`, the list the person running the proof takes by hand: the solution component list, the table columns, a role's privilege grid, the component on the model-driven view, the connector definition page with its validation area, the flow designer, one run history, the approval request, the environment variables page. Tenant id, URL and user names are replaced by placeholders before writing.
 8. Teardown in a `finally` block: delete the seed rows, `pac solution delete --solution-name ledgerpower`, delete the connector, `pac auth clear`, then list what is left.
 
-docs/proof.md holds the same steps as clicks for a reader without the script.
+docs/proof.md is planned to hold the same steps as clicks for a reader without the script.
 
 ## Honest limits
 
 - Nothing has been imported into Power Platform. A zip that packs can still fail on import; the documentation says so.
-- The table, role and flow files are written by hand from the documented formats, not exported from an environment. Field names the service adds on export may be missing.
-- The flow simulator and the validators are our reading of the documentation. If the service differs, the tests still pass.
-- The open-source Power Fx interpreter is not the runtime of an app. Only pure formulas are tested.
-- The component is tested in jsdom and a plain browser page, not inside an app host. Real dataset paging, sorting, column metadata and theming are untested.
-- The connector was never created in an environment. Its policy, throttling and connection sharing are untested.
-- Benchmark numbers come from one laptop and say nothing about the service.
+- The round trip test runs only on the empty scaffold that `pac solution init` writes. No table, role, flow or component file has been through it.
+- The table, role and flow files are planned to be written by hand from the documented formats, not exported from an environment. Field names the service adds on export may be missing.
+- The flow simulator and the validators are planned to be our reading of the documentation. If the service differs, the tests will still pass.
+- The open-source Power Fx interpreter is not the runtime of an app. Only pure formulas are planned to be tested.
+- The component is planned to be tested in jsdom and a plain browser page, not inside an app host. Real dataset paging, sorting, column metadata and theming are planned to stay untested.
+- The connector is not created in any environment and is not tested there. Its policy, throttling and connection sharing are not tested.
+- The CI branch for public repos (setup-uv and setup-dotnet) has never run. Switch the repo to public CI and run it once before going public.
+- Benchmark numbers are planned to come from one laptop and will say nothing about the service.
 
 ## License and data
 
-All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. `package.json` has `"private": true` and `"license": "LicenseRef-Proprietary"`; pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
+All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. the component `package.json` (planned) will have `"private": true` and `"license": "LicenseRef-Proprietary"`; pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
 
 ## Disclaimer
 

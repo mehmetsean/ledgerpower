@@ -18,7 +18,7 @@ Three labels are used in every doc, so a reader can see what was checked:
 
 ## Check it yourself
 
-1. Install .NET SDK 11.0.100 or a later feature band (see `global.json`) and uv. Node is not used yet; `.nvmrc` and `package.json` record Node 22 and an `engines` range of 20 or later for the component that is planned.
+1. Install .NET SDK 11.0.100 or a later feature band (see `global.json`) and uv. Node is not used yet. The planned component will need Node 20 or later.
 2. Install: `make setup` (it restores the CLI from NuGet, turns its telemetry off and checks that).
 3. Run all checks: `make check`
 
@@ -29,7 +29,9 @@ All data planned for this repo is synthetic. No data is in the repo yet.
 ## Limits
 
 - A zip that packs can still fail on import. Nothing here has been imported.
-- The solution files are written by the CLI from an empty project. Tables, roles and flows are not written yet.
+- The solution files are written by the CLI from an empty project. Tables, roles and flows are not written yet. The round trip runs only on that empty `pac solution init` scaffold.
+- The CLI rows in docs/local-limits.md marked "observed once, not reproduced by a script" were typed by hand once.
+- The public branch of the CI workflow (setup-uv and setup-dotnet) has never run. Run it once before the repo goes public. See [docs/local-limits.md](docs/local-limits.md).
 - The CLI was tried on one machine only, with one version. See [docs/local-limits.md](docs/local-limits.md).
 
 Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance. The approval example is planned as an illustration on synthetic data, not a control design for any real company.

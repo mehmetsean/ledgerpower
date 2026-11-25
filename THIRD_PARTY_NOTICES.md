@@ -1,6 +1,6 @@
 # Third-party notices
 
-Dev tools installed by `make setup`: pytest 9.2.0, pytest-cov 7.1.0, pytest-xdist 3.8.0, hypothesis 6.170.17, ruff 0.17.6 and mypy 2.4.1. The build tool hatchling (1.33.0) builds the package. There are no runtime Python dependencies. Each keeps its own license. Licenses as listed in the installed package metadata (check: `.venv/bin/python -c "from importlib.metadata import metadata; print(metadata('pytest')['License-Expression'])"`, repeated for each name):
+Dev tools installed by `make setup`: pytest 9.2.0, pytest-cov 7.1.0, pytest-xdist 3.8.0, hypothesis 6.170.17, ruff 0.17.6 and mypy 2.4.1. The build tool hatchling (1.33.0) builds the package. There are no runtime Python dependencies. Each keeps its own license. Licenses as listed in the installed package metadata (check, in your venv: `python -c "from importlib.metadata import metadata; print(metadata('pytest')['License-Expression'])"`, repeated for each name):
 
 - pytest 9.2.0: MIT
 - pytest-cov 7.1.0: MIT

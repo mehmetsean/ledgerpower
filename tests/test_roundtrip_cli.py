@@ -1,4 +1,3 @@
-import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -73,7 +72,7 @@ def test_round_trip_sees_a_changed_source_file(tmp_path: Path) -> None:
 def test_pack_of_an_empty_folder_is_a_clean_error(tmp_path: Path) -> None:
     empty = tmp_path / "empty"
     empty.mkdir()
-    with pytest.raises(PacError, match=re.escape("command failed with exit code")):
+    with pytest.raises(PacError) as caught:
         run_pac(
             [
                 "solution",
@@ -85,8 +84,44 @@ def test_pack_of_an_empty_folder_is_a_clean_error(tmp_path: Path) -> None:
             ],
             ROOT,
         )
+    message = str(caught.value)
+    assert message.startswith("command failed with exit code 1: ")
+    assert message.endswith("Other/Customizations.xml'.")
 
 
-def test_telemetry_can_be_switched_off() -> None:
-    run_pac(["telemetry", "disable"], ROOT)
-    assert "Telemetry is currently disabled" in run_pac(["telemetry", "status"], ROOT)
+def test_unmanaged_pack_type_turns_managed_from_2_into_0(tmp_path: Path) -> None:
+    def managed(path: Path) -> str:
+        text = path.read_text(encoding="utf-8-sig")
+        return text.split("<Managed>")[1].split("</Managed>")[0]
+
+    assert managed(SOURCE / "Other" / "Solution.xml") == "2"
+    round_trip(ROOT, SOURCE, tmp_path)
+    assert managed(tmp_path / "unpacked" / "Other" / "Solution.xml") == "0"
+
+
+def test_file_the_pack_drops_is_reported_as_missing(tmp_path: Path) -> None:
+    changed = tmp_path / "src"
+    shutil.copytree(SOURCE, changed)
+    (changed / "Other" / "Notes.txt").write_text("note\n", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    assert round_trip(ROOT, changed, work) == [
+        "missing after round trip: Other/Notes.txt"
+    ]
+
+
+def test_file_only_in_the_unpacked_folder_is_reported_as_extra(
+    tmp_path: Path,
+) -> None:
+    changed = tmp_path / "src"
+    shutil.copytree(SOURCE, changed)
+    script = changed / "WebResources" / "a.js"
+    script.parent.mkdir()
+    script.write_text("x\n", encoding="utf-8")
+    work = tmp_path / "work"
+    work.mkdir()
+    assert round_trip(ROOT, changed, work) == []
+    script.unlink()
+    assert compare(changed, work / "unpacked") == [
+        "extra after round trip: WebResources/a.js"
+    ]
