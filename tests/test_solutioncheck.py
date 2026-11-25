@@ -9,7 +9,14 @@ from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
 from tools.gen_entities import expected
 
-from ledgerpower.solutioncheck import MAX_BYTES, Checker, Finding, check_solution, main
+from ledgerpower.solutioncheck import (
+    MAX_BYTES,
+    Checker,
+    Finding,
+    Table,
+    check_solution,
+    main,
+)
 from tests.solution_support import (
     APP,
     APPROVER,
@@ -193,10 +200,129 @@ CASES = [
         id="unknown column type",
     ),
     pytest.param(
+        INVOICE,
+        '<option value="512900001">',
+        '<option value="0512900000">',
+        [(INVOICE, "option-value")],
+        id="option value repeated with a leading zero",
+    ),
+    pytest.param(
+        INVOICE,
+        '<option value="512900001">',
+        '<option value="+512900000">',
+        [(INVOICE, "option-value")],
+        id="option value with a plus sign",
+    ),
+    pytest.param(
+        INVOICE,
+        '<option value="512900001">',
+        '<option value="2147483648">',
+        [(INVOICE, "option-value")],
+        id="option value above the integer maximum",
+    ),
+    pytest.param(
+        INVOICE,
+        '<option value="512900001">',
+        '<option value="">',
+        [(INVOICE, "option-value")],
+        id="option value empty",
+    ),
+    pytest.param(
+        INVOICE,
+        '<option value="512900001">',
+        '<option value="2147483647">',
+        [],
+        id="option value at the integer maximum",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MaxValue>21474836.47</MaxValue>",
+        "<MaxValue>21474836.48</MaxValue>",
+        [(INVOICE, "money-limit")],
+        id="currency maximum one cent too high",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MaxValue>21474836.47</MaxValue>",
+        "<MaxValue>21474836.470</MaxValue>",
+        [],
+        id="currency maximum written with an extra zero",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MaxValue>21474836.47</MaxValue>",
+        "<MaxValue>NaN</MaxValue>",
+        [(INVOICE, "money-limit")],
+        id="currency maximum not a number",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MaxValue>21474836.47</MaxValue>",
+        "",
+        [(INVOICE, "money-limit")],
+        id="currency maximum missing",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MaxValue>2147483647</MaxValue>",
+        "<MaxValue>2147483648</MaxValue>",
+        [(INVOICE, "money-limit")],
+        id="cents maximum one too high",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MaxValue>2147483647</MaxValue>",
+        "<MaxValue>" + "9" * 41 + "</MaxValue>",
+        [(INVOICE, "money-limit")],
+        id="cents maximum with too many digits",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MinValue>0</MinValue><MaxValue>2147483647</MaxValue>",
+        "<MinValue>-1</MinValue><MaxValue>2147483647</MaxValue>",
+        [(INVOICE, "money-limit")],
+        id="cents minimum below zero",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<CascadeAssign>NoCascade</CascadeAssign>",
+        "<CascadeAssign>Cascade</CascadeAssign>",
+        [(VENDOR_LINKS, "relationship-cascade")],
+        id="cascade assign",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<CascadeAssign>NoCascade</CascadeAssign>",
+        "",
+        [(VENDOR_LINKS, "relationship-cascade")],
+        id="no cascade assign element",
+    ),
+    pytest.param(
+        CLERK,
+        CLERK_ID.removeprefix("<Role ").removesuffix(" />"),
+        'id=""',
+        [(CLERK, "role-id"), (APP, "app-role"), (APP, "app-role")],
+        id="role with an empty id",
+    ),
+    pytest.param(
+        CLERK,
+        CLERK_ID.removeprefix("<Role ").removesuffix(" />"),
+        'id="{3ccc255d-d9c5-5ae3-8674-5fdc8e84c050}"',
+        [(CLERK, "role-id"), (APP, "app-role")],
+        id="two roles with the same id",
+    ),
+    pytest.param(
+        APP,
+        '    <AppModuleComponent type="1" schemaName="tzk_vendor" />\n',
+        "",
+        [(APP, "app-component")],
+        id="app leaves out a table",
+    ),
+    pytest.param(
         APP,
         '<AppModuleComponent type="1" schemaName="tzk_vendor" />',
         '<AppModuleComponent type="1" schemaName="tzk_ghost" />',
-        [(APP, "app-component")],
+        [(APP, "app-component"), (APP, "app-component")],
         id="app names a table outside the solution",
     ),
     pytest.param(
@@ -379,7 +505,7 @@ def test_repeated_role_name_is_a_finding(tmp_path: Path) -> None:
     root = copy_solution(tmp_path / "s")
     data = (root / READER).read_bytes()
     (root / "Roles" / "Copy.xml").write_bytes(data)
-    assert found(root) == [(READER, "name-unique")]
+    assert sorted(found(root)) == [(READER, "name-unique"), (READER, "role-id")]
 
 
 def test_removing_a_table_file_is_seen_in_every_part(tmp_path: Path) -> None:
@@ -510,6 +636,57 @@ def test_hostile_file_name_is_escaped(tmp_path: Path) -> None:
     assert len(hits[0].file) <= 80
 
 
+BOMB = '<!DOCTYPE a [<!ENTITY x "yyyy">]><Role name="x">&x;</Role>'
+
+
+@pytest.mark.parametrize(
+    ("data", "message"),
+    [
+        pytest.param(
+            BOMB.encode("utf-16"), "XML is not UTF-8 text", id="utf-16 with a mark"
+        ),
+        pytest.param(
+            BOMB.encode("utf-16-le"), "XML is not UTF-8 text", id="utf-16 no mark"
+        ),
+        pytest.param(
+            BOMB.encode("utf-16-be"), "XML is not UTF-8 text", id="utf-16 big end"
+        ),
+        pytest.param(
+            BOMB.encode("utf-32"), "XML is not UTF-8 text", id="utf-32 with a mark"
+        ),
+        pytest.param(
+            b"\xef\xbb\xbf" + BOMB.encode(),
+            "a document type or entity is not allowed",
+            id="utf-8 mark and a document type",
+        ),
+        pytest.param(
+            '<Role name="\xe9" />'.encode("latin-1"),
+            "XML is not UTF-8 text",
+            id="latin-1 text",
+        ),
+    ],
+)
+def test_only_utf8_is_read(tmp_path: Path, data: bytes, message: str) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).write_bytes(data)
+    assert Finding(READER, "xml-parse", message) in check_solution(root)
+
+
+def test_utf8_mark_is_accepted(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / READER).write_bytes(b"\xef\xbb\xbf" + (root / READER).read_bytes())
+    assert check_solution(root) == []
+
+
+def test_declared_encoding_does_not_change_the_reading(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    text = (root / READER).read_text(encoding="utf-8")
+    declared = text.replace('encoding="utf-8"', 'encoding="utf-16"')
+    assert declared != text
+    (root / READER).write_text(declared, encoding="utf-8")
+    assert check_solution(root) == []
+
+
 def test_cli_prints_ok_for_the_shipped_files(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
@@ -534,10 +711,14 @@ def test_cli_usage_error(args: list[str], capsys: pytest.CaptureFixture[str]) ->
 
 
 def naive_parse_fails(data: bytes) -> bool:
-    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        return True
+    if b"\x00" in data or "<!DOCTYPE" in text or "<!ENTITY" in text:
         return True
     try:
-        ET.fromstring(data)
+        ET.fromstring(text)
     except Exception:
         return True
     return False
@@ -765,3 +946,19 @@ def test_approver_write_on_invoices_is_not_checked(tmp_path: Path) -> None:
     names = {p.get("name") for p in held.findall("RolePrivileges/RolePrivilege")}
     assert {"prvWritetzk_invoice", "prvAppendtzk_invoice"} <= names
     assert check_solution(root) == []
+
+
+@given(
+    st.lists(
+        st.tuples(st.integers(min_value=0, max_value=5), st.integers(0, 3)),
+        max_size=8,
+    )
+)
+def test_option_values_compare_as_integers(rows: list[tuple[int, int]]) -> None:
+    values = ["0" * zeros + str(number) for number, zeros in rows]
+    checker = Checker(Path("."))
+    table = Table("tzk_x", "f.xml")
+    checker.check_options(table, "tzk_x_choice", values)
+    numbers = [number for number, _ in rows]
+    repeated = len(set(numbers)) != len(numbers)
+    assert [f.rule for f in checker.findings] == (["option-value"] if repeated else [])

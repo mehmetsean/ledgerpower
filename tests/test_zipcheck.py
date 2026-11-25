@@ -52,8 +52,8 @@ def solution(
     )
 
 
-def make_zip(path: Path, skip: str = "", extra: str = "", **parts: str) -> Path:
-    entries = {
+def make_zip(path: Path, skip: str = "", extra: str = "", **parts: str | bytes) -> Path:
+    entries: dict[str, str | bytes] = {
         "customizations.xml": customizations(),
         "solution.xml": solution(),
         f"Controls/{CONTROL}/ControlManifest.xml": "<manifest />",
@@ -157,6 +157,31 @@ def test_document_type_is_refused(tmp_path: Path) -> None:
     assert run(path) == ["entry solution.xml has a document type"]
 
 
+@pytest.mark.parametrize("codec", ["utf-16-le", "utf-16-be", "utf-32"])
+def test_utf16_without_a_mark_is_refused(tmp_path: Path, codec: str) -> None:
+    text = '<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>'
+    path = make_zip(tmp_path / "a.zip", **{"solution.xml": text.encode(codec)})
+    assert run(path) == ["entry solution.xml is not UTF-8 text"]
+
+
+def test_utf16_with_a_mark_says_not_utf8(tmp_path: Path) -> None:
+    text = '<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>'
+    path = make_zip(tmp_path / "a.zip", **{"solution.xml": text.encode("utf-16")})
+    assert run(path) == ["entry solution.xml is not UTF-8 text"]
+
+
+def test_utf8_mark_in_an_entry_is_accepted(tmp_path: Path) -> None:
+    mark = b"\xef\xbb\xbf"
+    path = make_zip(
+        tmp_path / "m.zip",
+        **{
+            "customizations.xml": mark + customizations().encode(),
+            "solution.xml": mark + solution().encode(),
+        },
+    )
+    assert run(path) == []
+
+
 def test_entry_size_edge(tmp_path: Path) -> None:
     pad = " " * (MAX_ENTRY_BYTES - len(solution()))
     path = make_zip(tmp_path / "a.zip", **{"solution.xml": solution() + pad})
@@ -225,6 +250,15 @@ def test_source_file_with_a_document_type_is_refused(tmp_path: Path) -> None:
     (source / "Roles" / "a.xml").write_text(text, encoding="utf-8")
     result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
     assert result[-1] == "a role file in the source has a document type"
+
+
+def test_source_file_in_utf16_is_refused(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    (source / "Roles").mkdir(parents=True)
+    text = '<!DOCTYPE a [<!ENTITY x "y">]><Role name="r" />'
+    (source / "Roles" / "a.xml").write_bytes(text.encode("utf-16"))
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    assert result[-1] == "a role file in the source is not UTF-8 text"
 
 
 @pytest.mark.parametrize("site_map", ["", "tzk_other"])

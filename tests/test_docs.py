@@ -144,5 +144,5 @@ def test_spec_rule_names_are_the_checker_rule_names() -> None:
         rule = node.args[1]
         if (is_add or is_finding) and isinstance(rule, ast.Constant):
             used.add(rule.value)
-    assert len(named) == 22
+    assert len(named) == 24
     assert named == used
