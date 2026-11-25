@@ -1,0 +1,119 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { AgingBuckets } from "../AgingBuckets/index";
+import { FakeRow, fakeContext } from "./fakes";
+
+const TODAY = new Date(2026, 2, 31, 15, 30);
+
+let container: HTMLDivElement;
+let control: AgingBuckets;
+
+function start(): void {
+    control.init(fakeContext([]).context, vi.fn(), {}, container);
+}
+
+function amounts(): (string | null)[] {
+    return Array.from(container.querySelectorAll("tbody tr")).map((r) => r.children[2]?.textContent ?? null);
+}
+
+beforeEach(() => {
+    container = document.createElement("div");
+    control = new AgingBuckets(() => TODAY);
+    start();
+});
+
+const rows: FakeRow[] = [
+    { id: "1", vendor: "V1", dueDate: new Date(2026, 2, 30), amountCents: 2500 },
+    { id: "2", vendor: "V2", dueDate: "2025-12-30", amountCents: 123_456 },
+    { id: "3", vendor: "V3", dueDate: new Date(2026, 3, 10), amountCents: 1000 },
+];
+
+describe("updateView", () => {
+    it("shows the buckets for the rows, using today from the clock", () => {
+        control.updateView(fakeContext(rows).context);
+        expect(amounts()).toEqual(["10.00", "25.00", "0.00", "0.00", "1,234.56"]);
+    });
+
+    it("gives the same result when called twice", () => {
+        const { context } = fakeContext(rows);
+        control.updateView(context);
+        const first = container.innerHTML;
+        control.updateView(context);
+        expect(container.innerHTML).toBe(first);
+        expect(container.querySelectorAll("table")).toHaveLength(1);
+    });
+
+    it("shows the empty state for no rows", () => {
+        control.updateView(fakeContext([]).context);
+        expect(container.querySelector("[role=status]")?.textContent).toBe("No open invoices.");
+    });
+
+    it("shows a loading line and no table while the dataset loads", () => {
+        control.updateView(fakeContext(rows, { loading: true }).context);
+        expect(container.querySelector("table")).toBeNull();
+        expect(container.querySelector("[role=status]")?.textContent).toBe("Loading");
+    });
+
+    it("asks for the next page and shows loading when more pages exist", () => {
+        const fake = fakeContext(rows, { hasNextPage: true });
+        control.updateView(fake.context);
+        expect(fake.loadNextPage).toHaveBeenCalledTimes(1);
+        expect(container.querySelector("table")).toBeNull();
+    });
+
+    it("skips rows with a bad date or amount and says how many", () => {
+        const bad: FakeRow[] = [
+            ...rows,
+            { id: "4", vendor: "V4", dueDate: "not a date", amountCents: 100 },
+            { id: "5", vendor: "V5", dueDate: "2026-01-01", amountCents: 1.5 },
+            { id: "6", vendor: "V6", dueDate: null, amountCents: 100 },
+            { id: "7", vendor: "V7", dueDate: "2026-01-01", amountCents: "100" },
+            { id: "8", vendor: "V8", dueDate: new Date(Number.NaN), amountCents: 100 },
+        ];
+        control.updateView(fakeContext(bad).context);
+        expect(amounts()).toEqual(["10.00", "25.00", "0.00", "0.00", "1,234.56"]);
+        expect(container.textContent).toContain("Rows skipped: 5");
+    });
+
+    it("counts an id with no record as skipped", () => {
+        control.updateView(fakeContext(rows, { missingIds: ["ghost"] }).context);
+        expect(container.textContent).toContain("Rows skipped: 1");
+    });
+
+    it("keeps a row with no vendor", () => {
+        const noVendor: FakeRow[] = [
+            { id: "9", vendor: null, dueDate: "2026-03-30", amountCents: 700 },
+        ];
+        control.updateView(fakeContext(noVendor).context);
+        expect(amounts()[1]).toBe("7.00");
+        expect(container.textContent).not.toContain("Rows skipped");
+    });
+
+    it("does nothing before init", () => {
+        const late = new AgingBuckets(() => TODAY);
+        expect(() => late.updateView(fakeContext(rows).context)).not.toThrow();
+    });
+});
+
+describe("getOutputs and destroy", () => {
+    it("has no outputs", () => {
+        expect(control.getOutputs()).toEqual({});
+    });
+
+    it("destroy empties the container and later updates do nothing", () => {
+        control.updateView(fakeContext(rows).context);
+        control.destroy();
+        expect(container.childNodes).toHaveLength(0);
+        control.updateView(fakeContext(rows).context);
+        expect(container.childNodes).toHaveLength(0);
+    });
+});
+
+describe("default clock", () => {
+    it("builds with no argument", () => {
+        const plain = new AgingBuckets();
+        plain.init(fakeContext([]).context, vi.fn(), {}, container);
+        plain.updateView(fakeContext([]).context);
+        expect(container.querySelector("[role=status]")).not.toBeNull();
+    });
+});
