@@ -10,7 +10,7 @@ ledgerpower is planned to be a small Power Platform solution for accounts payabl
 
 Three labels are used everywhere in this repo:
 
-- "Ran locally": the code ran on this machine. The README is planned to say on what (Node, a browser, the open-source Power Fx interpreter, a local web server). Today only the .NET CLI ran.
+- "Ran locally": the code ran on this machine. The README is planned to say on what (Node, a browser, the open-source Power Fx interpreter, a local web server). Today the .NET CLI and the component tests (Node, jsdom) ran.
 - "Checked as text": a parser or a rule checker read the file. Nothing executed it.
 - "Written, not run yet": no local tool can run it.
 
@@ -29,7 +29,7 @@ Vendor invoices at or above a threshold need a second person to approve them bef
 ## Scope (v0.1)
 
 1. A solution project that the Power Platform CLI packs into a zip and unpacks again on macOS, with a round trip test.
-2. A code component in TypeScript, `AgingBuckets`: a dataset component that groups open invoices into Current, 1 to 30, 31 to 60, 61 to 90 and over 90 days past due, with a total per bucket, a bar per bucket and a table a keyboard and a screen reader can use.
+2. A code component in TypeScript, `AgingBuckets`: a dataset component that groups open invoices into Current, 1 to 30, 31 to 60, 61 to 90 and over 90 days past due, with a total per bucket, and a table a keyboard and a screen reader can use.
 3. Dataverse tables as solution files: `tzk_vendor`, `tzk_invoice`, `tzk_approval`, one to many relationships, one choice column for status, three security roles (clerk, approver, reader), and a minimal model-driven app with one view that binds the component (plain XML under AppModules, AppModuleSiteMaps and Entities).
 4. A custom connector: a Swagger 2.0 definition and a properties file for a small read-only API over the synthetic data. The API is planned to be in the repo with tests.
 5. A Power Automate cloud flow definition: when an invoice row is created at or above the threshold, start an approval, write the decision to `tzk_approval`, update the invoice status, and take a failure path when a step fails.
@@ -86,8 +86,8 @@ Facts below were read from Microsoft Learn, NuGet and the npm registry on 2026-1
 Choices (the design is planned and not built unless marked built):
 
 - Solution layout. (a) YAML layout written by hand: it holds cloud flows, but no local command creates it, so every file would be a guess. (b) Planned choice: start from `pac solution init` (XML layout with a `.cdsproj`, built with `dotnet build`, the component added with `pac solution add-reference`). The flow goes into `solution/src/Workflows/` as a solution-aware cloud flow (planned) and is packed in the zip. A spike with the YAML layout is recorded in ADR 0001 (built); nothing depends on it.
-- Code component. (a) React with platform libraries. (b) Planned choice: a standard dataset component with plain DOM code. Less code to explain, no framework version to track, a small bundle. Three files are planned: `aging.ts` (pure function), `view.ts` (model to DOM), `index.ts` (the four lifecycle methods and nothing else).
-- Component tests and demo. The harness cannot be scripted and forgets its CSV, so it is a manual check only. Planned choice: unit tests with vitest and jsdom on `aging.ts`, `view.ts` and the lifecycle (with a small typed fake of the context that covers only what the component reads), and a static demo page that mounts the same built class with that fake and synthbiz rows.
+- Code component. (a) React with platform libraries. (b) Built: a standard dataset component with plain DOM code. Less code to explain, no framework version to track, a small bundle. Three files: `aging.ts` (pure function), `view.ts` (model to DOM), `index.ts` (the four lifecycle methods and nothing else).
+- Component tests and demo. The harness cannot be scripted and forgets its CSV, so it is a manual check only. Built: unit tests with vitest and jsdom on `aging.ts`, `view.ts` and the lifecycle (with a small typed fake of the context that covers only what the component reads). Planned: a static demo page that mounts the same built class with that fake and synthbiz rows.
 - Connector definition. The API framework would generate OpenAPI 3. Planned choice: write the Swagger 2.0 file by hand, and test the API against it (every response is validated against the schema in the file), so the two cannot drift.
 - Flow checks. No local runtime for cloud flows exists. Planned choice: a JSON Schema check of the definition, a static checker, and a small simulator of the subset the flow uses (trigger condition, `runAfter`, condition branches, the six or so expression functions used). The simulator is our reading of the documentation and is labeled as a model in every test name and in the README.
 - Power Fx. (a) Reimplement the formulas in another language and call that a test. (b) Planned choice: run the real formulas on the open-source interpreter from a small .NET test project. The interpreter is not the canvas or Dataverse runtime, so data functions, navigation and delegation are out of scope and listed.
@@ -100,8 +100,8 @@ Choices (the design is planned and not built unless marked built):
 | --- | --- | --- |
 | Solution pack and unpack | Ran locally with the CLI on macOS | Round trip: pack, unpack to a temp folder, compare file lists and normalized content |
 | Import, publish, dependency resolution, solution checker | Never run | Proof script only |
-| Planned: Component logic and rendering | Ran locally (Node, jsdom, headless browser) | Unit, property and accessibility tests |
-| Planned: Component manifest | Ran locally (`pcf-scripts build` validates it) | The build fails on a bad manifest |
+| Component logic and rendering | Ran locally (Node, jsdom) | Unit, property and accessibility tests |
+| Component manifest | Ran locally (`pcf-scripts build` validates it) | The build fails on a bad manifest |
 | Component inside a model-driven or canvas app, real dataset paging and sorting | Never run | Proof step and screenshots |
 | Planned: Table, column, relationship and role files | Checked as text | Local validator (rules below). No Dataverse reads them |
 | Role enforcement, row ownership, sharing | Never run | Proof step with two users, if the trial allows two |
@@ -115,13 +115,13 @@ Choices (the design is planned and not built unless marked built):
 
 docs/local-limits.md holds this table plus the result for every CLI command tried.
 
-## Modules and typed public APIs (planned, not built)
+## Modules and typed public APIs (the TypeScript part is built, the rest is planned)
 
 TypeScript (`component/AgingBuckets/`, `strict` on, no `any`):
 
-- `aging.ts`: `type Invoice = { id: string; vendor: string; dueDate: string; amountCents: number }`; `type Bucket = { key: BucketKey; label: string; count: number; totalCents: number }`; `function bucketFor(daysPastDue: number): BucketKey`; `function daysPastDue(dueDate: string, asOf: string): number`; `function buildBuckets(rows: readonly Invoice[], asOf: string): Bucket[]`.
-- `view.ts`: `function render(container: HTMLElement, buckets: readonly Bucket[], labels: Labels): void`.
-- `index.ts`: `class AgingBuckets implements ComponentFramework.StandardControl<IInputs, IOutputs>`.
+- `aging.ts`: `interface Invoice { id: string; vendor: string; dueDate: string; amountCents: number }`; `interface Bucket { key: BucketKey; label: string; count: number; totalCents: number }`; `function isDay(text: string): boolean`; `function bucketFor(daysPastDue: number): BucketKey`; `function daysPastDue(dueDate: string, asOf: string): number`; `function buildBuckets(rows: readonly Invoice[], asOf: string): Bucket[]`.
+- `view.ts`: `function render(container: HTMLElement, buckets: readonly Bucket[], labels: Labels, skipped?: number): void` and `function renderMessage(container: HTMLElement, text: string): void`.
+- `index.ts`: `class AgingBuckets implements ComponentFramework.StandardControl<IInputs, IOutputs>`, with a constructor argument for the clock (default: the system time).
 
 Python (`src/ledgerpower/`, `mypy --strict`):
 
@@ -150,9 +150,9 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 
 ## Tests (planned; only the round trip test is built)
 
-At most 2 parallel workers are planned everywhere: `vitest --maxWorkers 2`, `pytest -n 2`, `dotnet test -m:2`. Coverage target 90 percent of lines for the TypeScript and Python code.
+At most 2 parallel workers: `vitest --maxWorkers 2` and `pytest -n 2` are built; `dotnet test -m:2` is planned. Coverage target 90 percent of lines for the TypeScript and Python code.
 
-- Component: bucket edges (0, 1, 30, 31, 60, 61, 90, 91 days, a due date in the future, a leap day); an empty dataset shows an empty state; totals equal an independent sum; lifecycle (`init`, `updateView` twice, `destroy` removes listeners); a dataset still loading renders nothing broken. axe run on the rendered markup in jsdom and on the demo page at desktop and phone widths.
+- Component: bucket edges (0, 1, 30, 31, 60, 61, 90, 91 days, a due date in the future, a leap day); an empty dataset shows an empty state; totals equal an independent sum; lifecycle (`init`, `updateView` twice, `destroy` only clears the container, because the component adds no listeners); a dataset still loading renders nothing broken. axe run on the rendered markup in jsdom. An axe run on the demo page at desktop and phone widths is planned for the demo.
 - Property tests (fast-check): the sum of bucket totals equals the sum of inputs; every invoice lands in exactly one bucket; the result does not depend on row order; moving `asOf` one day later never moves an invoice to a younger bucket.
 - API: each route against real synthbiz output with row counts above zero; a missing key gives 401; a bad id gives 404; paging covers every row once. Contract: every response validates against the Swagger file. Property tests (hypothesis): any filter combination returns a subset of the unfiltered rows, and `/aging` totals equal the sum of open invoices on that day.
 - Validators: the shipped files give zero findings; one negative fixture per rule; the checkers never raise on random or cut-off XML and JSON (hypothesis), they return a finding.
@@ -177,7 +177,7 @@ No speed claim is made about the service. docs/benchmark.md is planned to print 
 
 ## CI
 
-One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes` and `test`. Planned: eslint, spectral and dotnet format in `lint`, tsc in `types`, `check` (validators), `pack` (builds the component, packs the zip, uploads it as an artifact) and `readme`. No job holds a Power Platform credential.
+One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `node-lint`, `node-types`, `node-test` and `node-build`, plus `node-version` as a first step. Planned: spectral and dotnet format in `lint`, `check` (validators), `pack` (builds the component, packs the zip, uploads it as an artifact) and `readme`. No job holds a Power Platform credential.
 
 ## ADR list (docs/adr/)
 
@@ -205,16 +205,16 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 - Nothing has been imported into Power Platform. A zip that packs can still fail on import; the documentation says so.
 - The round trip test runs only on the empty scaffold that `pac solution init` writes. No table, role, flow or component file has been through it.
 - The table, role and flow files are planned to be written by hand from the documented formats, not exported from an environment. Field names the service adds on export may be missing.
-- The flow simulator and the validators are planned to be our reading of the documentation. If the service differs, the tests will still pass.
+- The flow simulator and the validators are planned to be our reading of the documentation. If the service differs, the tests are planned to still pass.
 - The open-source Power Fx interpreter is not the runtime of an app. Only pure formulas are planned to be tested.
 - The component is planned to be tested in jsdom and a plain browser page, not inside an app host. Real dataset paging, sorting, column metadata and theming are planned to stay untested.
 - The connector is not created in any environment and is not tested there. Its policy, throttling and connection sharing are not tested.
 - The CI branch for public repos (setup-uv and setup-dotnet) has never run. Switch the repo to public CI and run it once before going public.
-- Benchmark numbers are planned to come from one laptop and will say nothing about the service.
+- Benchmark numbers are planned to come from one laptop and are planned to say nothing about the service.
 
 ## License and data
 
-All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. The component `package.json` (planned) is planned to have `"private": true` and `"license": "LicenseRef-Proprietary"`; pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output are planned to carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
+All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. The component `package.json` has `"private": true` and `"license": "LicenseRef-Proprietary"` (the license text is the root LICENSE file); pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output are planned to carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
 
 ## Disclaimer
 

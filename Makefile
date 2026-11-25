@@ -11,14 +11,21 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 
 NODE_DIR := component
 
-.PHONY: setup tools node-setup lint types dashes test node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test node-lint node-types node-test node-build check
 
-setup:
+setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
 	uv pip install --python $(VENV)/bin/python --require-hashes -r requirements-dev.txt
 	uv pip install --python $(VENV)/bin/python --no-deps --no-build-isolation -e .
 	$(MAKE) tools
 	$(MAKE) node-setup
+
+node-version:
+	node -e 'const need=require("$(abspath $(NODE_DIR))/package.json").engines.node.replace(">=","").split(".").map(Number);const have=process.versions.node.split(".").map(Number);const ok=have[0]>need[0]||(have[0]===need[0]&&have[1]>=need[1]);if(!ok){console.error("Node "+need.join(".")+" or later is needed, found "+process.version);process.exit(1)}'
+
+node-telemetry:
+	mkdir -p "$(NODE_DIR)/~/Library/Microsoft/PowerAppsCli"
+	printf '%s\n' '{"settingVersion":"1.0","uniqueId":"00000000-0000-0000-0000-000000000000","telemetryEnabled":false}' > "$(NODE_DIR)/~/Library/Microsoft/PowerAppsCli/usersettings.json"
 
 node-setup:
 	cd $(NODE_DIR) && npm ci --ignore-scripts --no-audit --no-fund
@@ -46,13 +53,15 @@ test:
 node-lint:
 	cd $(NODE_DIR) && npm run lint
 
-node-types:
+node-types: node-telemetry
 	cd $(NODE_DIR) && npm run refreshTypes && npm run typecheck
 
 node-test:
 	cd $(NODE_DIR) && npm test
 
-node-build:
+node-build: node-telemetry
 	cd $(NODE_DIR) && npm run build
+	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
+	@echo bundle check ok
 
 check: lint types dashes test node-lint node-types node-test node-build

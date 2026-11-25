@@ -42,3 +42,19 @@ def test_dashes_target_fails_on_a_dash_in_a_file_name(tmp_path: Path) -> None:
     repo = make_repo(tmp_path, b"plain\n")
     (repo / f"a{chr(0x2014)}b.txt").write_bytes(b"plain\n")
     assert run(["make", "dashes"], repo).returncode != 0
+
+
+def test_node_version_fails_when_node_is_too_old(tmp_path: Path) -> None:
+    folder = tmp_path / "component"
+    folder.mkdir()
+    (folder / "package.json").write_text('{"engines": {"node": ">=999.0.0"}}')
+    done = run(
+        ["make", "-f", str(ROOT / "Makefile"), "node-version", f"NODE_DIR={folder}"],
+        ROOT,
+    )
+    assert done.returncode != 0
+    assert "999.0.0 or later is needed" in done.stderr
+
+
+def test_node_version_passes_here() -> None:
+    assert run(["make", "node-version"], ROOT).returncode == 0

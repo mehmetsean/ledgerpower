@@ -25,7 +25,7 @@ const invoiceArb = fc.record({
     id: fc.uuid(),
     vendor: fc.string({ maxLength: 8 }),
     dueDate: fc.integer({ min: 0, max: 2500 }).map(dayFrom),
-    amountCents: fc.integer({ min: 0, max: 5_000_000 }),
+    amountCents: fc.integer({ min: -1_000_000, max: 5_000_000 }),
 });
 const asOfArb = fc.integer({ min: 0, max: 2500 }).map(dayFrom);
 
@@ -33,6 +33,14 @@ describe("shared case file", () => {
     it.each(cases.cases)("$name", (c) => {
         expect(daysPastDue(c.dueDate, c.asOf)).toBe(c.daysPastDue);
         expect(bucketFor(c.daysPastDue)).toBe(c.bucket);
+    });
+
+    it.each(cases.cases)("buildBuckets puts one row in the same bucket: $name", (c) => {
+        const result = buildBuckets([invoice("x", c.dueDate, 700)], c.asOf);
+        for (const bucket of result) {
+            expect(bucket.count).toBe(bucket.key === c.bucket ? 1 : 0);
+            expect(bucket.totalCents).toBe(bucket.key === c.bucket ? 700 : 0);
+        }
     });
 
     it("has a case on each side of every edge", () => {
@@ -94,6 +102,15 @@ describe("buildBuckets", () => {
         expect(rows).toEqual(copy);
     });
 
+    it("counts zero and negative amounts in the bucket of their due date", () => {
+        const result = buildBuckets(
+            [invoice("z", "2026-03-30", 0), invoice("n", "2026-03-29", -400)],
+            asOf,
+        );
+        expect(result[1]?.count).toBe(2);
+        expect(result[1]?.totalCents).toBe(-400);
+    });
+
     it("throws on a row with a bad due date", () => {
         expect(() => buildBuckets([invoice("x", "bad", 1)], asOf)).toThrow(RangeError);
     });
@@ -142,8 +159,11 @@ describe("buildBuckets", () => {
     it("property: a later as-of date never moves an invoice to a younger bucket", () => {
         fc.assert(
             fc.property(invoiceArb, fc.integer({ min: 0, max: 2499 }), (row, offset) => {
-                const before = bucketFor(daysPastDue(row.dueDate, dayFrom(offset)));
-                const after = bucketFor(daysPastDue(row.dueDate, dayFrom(offset + 1)));
+                const daysBefore = daysPastDue(row.dueDate, dayFrom(offset));
+                const daysAfter = daysPastDue(row.dueDate, dayFrom(offset + 1));
+                expect(daysAfter - daysBefore).toBe(1);
+                const before = bucketFor(daysBefore);
+                const after = bucketFor(daysAfter);
                 expect(BUCKET_KEYS.indexOf(after)).toBeGreaterThanOrEqual(
                     BUCKET_KEYS.indexOf(before),
                 );

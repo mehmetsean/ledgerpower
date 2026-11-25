@@ -3,7 +3,7 @@
   "version": "0.0.1",
   "private": true,
   "description": "Code component that groups open invoices into age buckets.",
-  "license": "SEE LICENSE IN ../LICENSE",
+  "license": "LicenseRef-Proprietary",
   "engines": {
     "node": ">=22.12.0"
   },

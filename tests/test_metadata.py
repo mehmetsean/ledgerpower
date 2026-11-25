@@ -98,7 +98,23 @@ def test_npm_packages_are_exact_and_installed_from_the_lock() -> None:
     versions = package["devDependencies"]
     assert len(versions) > 10
     assert all(re.fullmatch(r"\d+\.\d+\.\d+", v) for v in versions.values())
+    assert package["private"] is True
+    assert package["license"] == "LicenseRef-Proprietary"
+    engines = package["engines"]["node"].removeprefix(">=")
+    assert (ROOT / ".nvmrc").read_text("utf-8").strip() == engines
     assert (ROOT / "component" / "package-lock.json").is_file()
     make = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert "npm ci --ignore-scripts" in make
     assert "PP_TOOLS_TELEMETRY_OPTOUT := 1" in make
+
+
+def test_nuget_package_references_are_exact() -> None:
+    projects = sorted(ROOT.glob("**/*.pcfproj")) + sorted(ROOT.glob("**/*.cdsproj"))
+    assert len(projects) >= 2
+    for project in projects:
+        if "node_modules" in project.parts:
+            continue
+        text = project.read_text(encoding="utf-8")
+        versions = re.findall(r'<PackageReference [^>]*Version="([^"]+)"', text)
+        assert versions, project.name
+        assert all(re.fullmatch(r"\d+(\.\d+){2,3}", v) for v in versions), project.name

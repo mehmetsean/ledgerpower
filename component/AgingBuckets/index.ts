@@ -46,9 +46,9 @@ export class AgingBuckets implements ComponentFramework.StandardControl<IInputs,
     constructor(private readonly clock: () => Date = () => new Date()) {}
 
     public init(
-        context: ComponentFramework.Context<IInputs>,
-        notifyOutputChanged: () => void,
-        state: ComponentFramework.Dictionary,
+        _context: ComponentFramework.Context<IInputs>,
+        _notifyOutputChanged: () => void,
+        _state: ComponentFramework.Dictionary,
         container: HTMLDivElement,
     ): void {
         this.container = container;

@@ -86,6 +86,7 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
     text = read(ROOT / ".github" / "workflows" / "ci.yml")
     steps = re.findall(r"run: make ([a-z-]+)", text)
     assert steps == [
+        "node-version",
         "setup",
         "lint",
         "types",

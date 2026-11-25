@@ -95,6 +95,77 @@ describe("updateView", () => {
     });
 });
 
+describe("paging and loading", () => {
+    const first = rows.slice(0, 1);
+
+    it("sums the rows of every page once the dataset is complete", () => {
+        const page = fakeContext(first, { hasNextPage: true });
+        control.updateView(page.context);
+        expect(page.loadNextPage).toHaveBeenCalledTimes(1);
+        const done = fakeContext(rows);
+        control.updateView(done.context);
+        expect(done.loadNextPage).not.toHaveBeenCalled();
+        expect(amounts()).toEqual(["10.00", "25.00", "0.00", "0.00", "1,234.56"]);
+    });
+
+    it("recovers after a loading state", () => {
+        control.updateView(fakeContext(rows, { loading: true }).context);
+        expect(container.querySelector("table")).toBeNull();
+        control.updateView(fakeContext(rows).context);
+        expect(container.querySelector("table")).not.toBeNull();
+        expect(container.querySelector("[role=status]")).toBeNull();
+    });
+});
+
+describe("dates and the clock", () => {
+    function totals(due: Date, now: Date): (string | null)[] {
+        const local = new AgingBuckets(() => now);
+        local.init(fakeContext([]).context, vi.fn(), {}, container);
+        local.updateView(
+            fakeContext([{ id: "d", vendor: "V", dueDate: due, amountCents: 100 }]).context,
+        );
+        return amounts();
+    }
+
+    const NONE = ["0.00", "0.00", "0.00", "0.00", "0.00"];
+
+    it("reads the local day of a date at 23:59", () => {
+        expect(totals(new Date(2026, 2, 30, 23, 59), new Date(2026, 2, 31, 9))).toEqual([
+            "0.00",
+            "1.00",
+            ...NONE.slice(2),
+        ]);
+    });
+
+    it("counts one day across the spring clock change", () => {
+        expect(totals(new Date(2026, 2, 8), new Date(2026, 2, 9, 12))).toEqual([
+            "0.00",
+            "1.00",
+            ...NONE.slice(2),
+        ]);
+    });
+
+    it("counts one day across the autumn clock change", () => {
+        expect(totals(new Date(2026, 10, 1), new Date(2026, 10, 2, 12))).toEqual([
+            "0.00",
+            "1.00",
+            ...NONE.slice(2),
+        ]);
+    });
+
+    it("moves an invoice to the next bucket at local midnight", () => {
+        const due = new Date(2026, 2, 31);
+        expect(totals(due, new Date(2026, 2, 31, 23, 59, 59))[0]).toBe("1.00");
+        expect(totals(due, new Date(2026, 3, 1, 0, 0, 0))[1]).toBe("1.00");
+    });
+
+    it("runs in a time zone with clock changes", () => {
+        expect(new Date(2026, 2, 8, 12).getTimezoneOffset()).not.toBe(
+            new Date(2026, 0, 8, 12).getTimezoneOffset(),
+        );
+    });
+});
+
 describe("getOutputs and destroy", () => {
     it("has no outputs", () => {
         expect(control.getOutputs()).toEqual({});

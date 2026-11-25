@@ -63,19 +63,22 @@ Other things seen:
 
 `make node-lint`, `make node-types`, `make node-test` and `make node-build` run in `component/`:
 
-- `node-lint`: ESLint with the config that `pac pcf init` wrote, plus the typescript-eslint rules (`no-explicit-any` is on).
-- `node-types`: `pcf-scripts refreshTypes` writes the manifest types, then `tsc --noEmit` with `strict` and `noUncheckedIndexedAccess`.
+- `node-lint`: ESLint with the config that `pac pcf init` wrote, plus the typescript-eslint rules (`no-explicit-any` is on, see `component/eslint.config.mjs`).
+- `node-types`: `pcf-scripts refreshTypes` writes the manifest types, then `tsc --noEmit` with `strict` and `noUncheckedIndexedAccess`. The generated types folder is ignored by git, so `node-types` has to run before a type check on a fresh checkout. `node-lint` and `node-test` need no generated file (the tests only import types from it); `tests/test_docs.py` keeps the CI step order.
 - `node-test`: vitest with at most 2 workers and a coverage floor of 90 percent for lines, branches, functions and statements. The tests use jsdom, fast-check and an axe run.
-- `node-build`: `pcf-scripts build` validates the manifest, runs ESLint, bundles with webpack and writes the bundle to the `out` folder under the component.
+- `node-build`: `pcf-scripts build` validates the manifest, runs ESLint, bundles with webpack and writes the bundle to the `out` folder under the component. It then greps the bundle for dev tool names (vitest, jsdom, axe-core, fast-check, caniuse, node_modules) and fails on a hit.
 
 What these checks do not cover:
 
 - The fake context (`component/tests/fakes.ts`) has only the dataset fields that `index.ts` reads. It is cast to the platform type, so a change in the real platform object is not caught.
 - The next page request (`loadNextPage`) is only checked as a call on the fake. Whether the real dataset keeps earlier pages when it loads the next one was not tested. Until then the totals are only known to be right for a dataset that has one page.
-- axe runs in jsdom with the `region` and `color-contrast` rules off. jsdom has no layout, so contrast is not measured, and the component is a fragment inside a host page.
+- axe runs in jsdom with the `region` and `color-contrast` rules off. An axe run on the demo page is planned for the demo PR and does not exist yet. jsdom has no layout, so contrast is not measured, and the component is a fragment inside a host page.
 - The dates come from a date-only column as a JavaScript date at local midnight, and the component reads the local calendar day. That reading was not checked against a real app.
 - The component shows amounts in the number format `1,234.56` with no currency, and the labels are English only.
-- `pcf-scripts` has telemetry code. The Makefile sets `PP_TOOLS_TELEMETRY_OPTOUT=1`. Network traffic was not captured. Even with the opt-out, `pcf-scripts` writes a small settings file into a folder named `~` inside `component/`; that folder is ignored by git.
+- `pcf-scripts` has telemetry code. The Makefile sets `PP_TOOLS_TELEMETRY_OPTOUT=1`, and the installed code turns the client off when that variable is set (check: `grep -n optOut component/node_modules/pcf-scripts/generated/pp-tooling-telemetry-node/AppInsightsConfigUtility.js`). Network traffic was not captured.
+- On macOS `pcf-scripts` builds its user settings path from the text `~/Library/` without expanding it (check: `grep -n 'Library' component/node_modules/pcf-scripts/generated/pp-tooling-telemetry-node/AppTelemetryConfigUtility.js`), so a folder named `~` appears inside `component/`. A first run wrote `telemetryEnabled` as true there, even with the opt-out set. `make node-telemetry` (a step of `node-types` and `node-build`) now writes that file with `telemetryEnabled` false before the tool runs, so both settings agree. After `make node-build`, check: `cat 'component/~/Library/Microsoft/PowerAppsCli/usersettings.json'`. The folder is ignored by git.
+- `pcf-scripts` and `pcf-start` are under Microsoft's terms for development tools. They are not in the bundle and are not redistributed (see THIRD_PARTY_NOTICES.md).
+- The NuGet package `Microsoft.PowerApps.MSBuild.Pcf` is pinned to 1.52.1 in the project file. It was never restored here, so the pin was not built.
 - The packages are pinned in `component/package-lock.json`. The installed `pcf-scripts` asks for `eslint` 8 or 9 and `typescript` 4 or 5, so those two stay on the older major versions.
 
 ## Round trip normalization
@@ -100,7 +103,7 @@ The test fails, and does not skip, when the environment variable `CI` is `true` 
 - Tests need dotnet 11.0.100 (the `global.json` band, roll forward to the latest patch), uv, Node 22.12 or later with npm (the `component/` checks), perl and git (the `dashes` target) on the machine. `make setup` needs network access to nuget.org, PyPI and the npm registry. The npm packages come from `component/package-lock.json` with `npm ci --ignore-scripts`.
 - Python packages are installed from `requirements-dev.txt` with `--require-hashes`. The file comes from `uv pip compile pyproject.toml requirements-build.in --extra dev --generate-hashes --python-version 3.12`. The editable install of this package then runs with `--no-deps --no-build-isolation`, so nothing is fetched without a hash.
 - NuGet tool manifests have no hash field. `NuGet.config` clears all sources except nuget.org and maps package names to it. The expected CLI package is `Microsoft.PowerApps.CLI.Tool` 2.16.1, and `make tools` runs `dotnet nuget verify` on the restored package and requires the Microsoft Corporation author signing certificate (SHA256 fingerprint in the Makefile). A new CLI version needs the version and fingerprint changed together.
-- Self-hosted runner (private repo only): set `NUGET_PACKAGES` to a folder on the external disk, install perl, uv, Node and the dotnet SDK on the runner, turn the setting for workflows from fork pull requests off, and keep `~/.ssh` and `~/.aws` out of the job environment. The workflow uses the label pair `self-hosted` and `tuzunko-local` while the repo is private.
+- Self-hosted runner (private repo only): `make node-version` runs first and fails with a clear message when Node is older than `engines` in `component/package.json` (22.12.0, also in `.nvmrc`); the public branch installs that version with setup-node. Set `NUGET_PACKAGES` to a folder on the external disk, install perl, uv, Node and the dotnet SDK on the runner, turn the setting for workflows from fork pull requests off, and keep `~/.ssh` and `~/.aws` out of the job environment. The workflow uses the label pair `self-hosted` and `tuzunko-local` while the repo is private.
 - The public branch of the workflow (`ubuntu-latest` with setup-uv, setup-dotnet and setup-node) has never run. Before the repo goes public, remove the runner, switch the repo to public CI and run the workflow once on main.
 - `make tools` turns CLI telemetry off for the user running it and checks the status. No test changes the telemetry setting, because a test with a temporary home folder hung the CLI.
 - `requirements-dev.txt` is a lock made on one platform (macOS arm64, Python 3.12). The public ubuntu CI branch has not run, so the lock has not been tried there.

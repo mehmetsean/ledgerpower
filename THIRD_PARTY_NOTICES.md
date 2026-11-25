@@ -29,12 +29,19 @@ Node dev tools for the code component (`component/package.json`, installed by `m
 - @types/powerapps-component-framework 1.3.18: MIT
 - pcf-scripts 1.51.1 and pcf-start 1.51.1: "SEE LICENSE IN LICENSE". The package file `LICENSE` is titled "Microsoft Software License Terms, Microsoft PowerApps CLI". Read the terms before you install them.
 
-The lock file lists 633 packages in all. Their `license` fields count as: MIT 502, Apache-2.0 42, ISC 36, BSD-2-Clause 15, MPL-2.0 13, BSD-3-Clause 9, BlueOak-1.0.0 5, "SEE LICENSE IN LICENSE" 2 (the two Microsoft packages above), and one each of 0BSD, CC-BY-4.0 (caniuse-lite) and Python-2.0 (argparse). Six packages have no `license` field in the lock; their installed `package.json` names MIT (dev-ip, limiter, resp-modifier, xmlhttprequest-ssl) or Apache-2.0 (easy-extender, eazy-logger). Count them again with the lock file: `node -e` over `packages[*].license` in `component/package-lock.json`.
+Licenses in the lock file (run in `component/`; a package with no license field shows as "none", and its installed `package.json` has to be read by hand):
+
+`node -e 'const c={};for(const[k,v]of Object.entries(require("./package-lock.json").packages)){if(k){const l=v.license||"none";c[l]=(c[l]||0)+1}}console.log(c)'`
+
+At the time of writing the licenses named are MIT, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, MPL-2.0, BlueOak-1.0.0, 0BSD, CC-BY-4.0, Python-2.0 and "SEE LICENSE IN LICENSE", and a few packages show "none".
+
+- pcf-scripts and pcf-start: Microsoft's terms (file `LICENSE`, "Microsoft Software License Terms, Microsoft PowerApps CLI"). Section 1 of those terms grants the right to install and use copies to develop and test applications. These two packages are development tools only and are not redistributed. Check that the build output holds none of them: `make node-build` greps the built bundle (`bundle.js` under the `out` folder) for the dev tool names and fails on a hit.
+- caniuse-lite (a dependency of the build tools, license CC-BY-4.0): attribution is to the caniuse.com data authors. Its data is not in the bundle (the same grep checks the name).
+- Microsoft.PowerApps.MSBuild.Pcf 1.52.1 (pinned in `component/component.pcfproj`): never restored here, so only its `.nuspec` and `LICENSE.txt` were read from the nupkg on nuget.org. The license is the same Microsoft terms ("Microsoft Software License Terms, Microsoft PowerApps CLI"), which allow use to develop and test your applications. The `.nuspec` marks it a development dependency.
 
 Microsoft tools, not redistributed (restored from NuGet when `make setup` runs):
 
 - Microsoft.PowerApps.CLI.Tool 2.16.1: Microsoft's own license terms, in the package file `LICENSE.md`. The package marks license acceptance as required (`requireLicenseAcceptance` in its `.nuspec`). Read the terms before you restore it.
-- Microsoft.PowerApps.MSBuild.Pcf, version range `1.*` in `component/component.pcfproj`: asked for by the component project, never restored here, so its license terms were not read.
 - Microsoft.PowerApps.MSBuild.Solution 1.52.1: Microsoft's own license terms, in the package file `LICENSE.txt`. Restored by `dotnet build` of the solution project.
 - Microsoft.NETFramework.ReferenceAssemblies 1.0.0: restored by `dotnet build`; its `.nuspec` names `https://github.com/Microsoft/dotnet/blob/master/LICENSE` as the license URL.
 - The .NET SDK 11.0.100 is installed by the reader. The Homebrew formula lists it as MIT (check: `brew info dotnet --json`).
