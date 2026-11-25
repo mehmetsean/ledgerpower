@@ -49,7 +49,7 @@ def test_nuget_sources_are_cleared_and_only_nuget_org_is_mapped() -> None:
 def test_workflow_actions_are_pinned_to_full_hashes() -> None:
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     uses = re.findall(r"uses: (\S+)", text)
-    assert len(uses) == 3
+    assert len(uses) == 4
     assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uses)
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
 
@@ -91,3 +91,30 @@ def test_project_file_has_no_floating_package_versions() -> None:
     versions = re.findall(r'<PackageReference Include="[^"]+" Version="([^"]+)"', text)
     assert len(versions) == 2
     assert all(re.fullmatch(r"[0-9]+\.[0-9]+\.[0-9]+", v) for v in versions)
+
+
+def test_npm_packages_are_exact_and_installed_from_the_lock() -> None:
+    package = json.loads((ROOT / "component" / "package.json").read_text("utf-8"))
+    versions = package["devDependencies"]
+    assert len(versions) > 10
+    assert all(re.fullmatch(r"\d+\.\d+\.\d+", v) for v in versions.values())
+    assert package["private"] is True
+    assert package["license"] == "LicenseRef-Proprietary"
+    engines = package["engines"]["node"].removeprefix(">=")
+    assert (ROOT / ".nvmrc").read_text("utf-8").strip() == engines
+    assert (ROOT / "component" / "package-lock.json").is_file()
+    make = (ROOT / "Makefile").read_text(encoding="utf-8")
+    assert "npm ci --ignore-scripts" in make
+    assert "PP_TOOLS_TELEMETRY_OPTOUT := 1" in make
+
+
+def test_nuget_package_references_are_exact() -> None:
+    projects = sorted(ROOT.glob("**/*.pcfproj")) + sorted(ROOT.glob("**/*.cdsproj"))
+    assert len(projects) >= 2
+    for project in projects:
+        if "node_modules" in project.parts:
+            continue
+        text = project.read_text(encoding="utf-8")
+        versions = re.findall(r'<PackageReference [^>]*Version="([^"]+)"', text)
+        assert versions, project.name
+        assert all(re.fullmatch(r"\d+(\.\d+){2,3}", v) for v in versions), project.name

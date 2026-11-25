@@ -1,0 +1,10 @@
+node_modules
+**/generated
+/out
+/bin
+/obj
+*.binlog
+/.vs
+.DS_Store
+/coverage
+/~

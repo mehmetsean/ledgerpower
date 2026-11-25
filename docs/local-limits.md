@@ -16,7 +16,7 @@ The column "Built" says whether the part exists in the repo today.
 | --- | --- | --- | --- |
 | Solution pack and unpack | yes | Ran locally with the CLI on macOS | Round trip: pack, unpack to a temp folder, compare file lists and normalized content (`tests/test_roundtrip_cli.py`) |
 | Import, publish, dependency resolution, solution checker | no | Never run | Planned proof script only |
-| Component logic, rendering and manifest | no | Planned: Ran locally (Node, jsdom, headless browser) | Planned unit, property and accessibility tests |
+| Component logic, rendering and manifest | yes | Ran locally (Node, jsdom). The bundle builds with `pcf-scripts`. Never loaded in a browser harness or an app | Unit and property tests with a fake context, an axe run on the rendered table in jsdom (`component/tests/`), manifest validation by `make node-build` |
 | Component inside a model-driven or canvas app, real dataset paging and sorting | no | Never run | Planned proof step |
 | Table, column, relationship and role files | no | Planned: Checked as text | Planned local validator. No Dataverse reads them |
 | Role enforcement, row ownership, sharing | no | Never run | Planned proof step |
@@ -46,7 +46,7 @@ Tried on one machine (macOS, arm64) with Power Platform CLI 2.16.1 (`.config/dot
 | `solution version --strategy Solution` | Version 1.0.0.3 became 1.0.1.0 | Ran locally (scratch copy); observed once, not reproduced by a script |
 | `solution version` with `--buildversion` (four forms tried) | Failed every time with "Must provide either --buildversion or --revisionversion or --strategy". Not investigated further | Ran locally (failed); observed once, not reproduced by a script |
 | `solution create-settings --solution-folder <src>` and `--solution-zip <zip>` | Wrote a settings file with `EnvironmentVariables`, `ConnectionReferences` and `CopilotAgents`, all empty arrays for this solution | Ran locally; observed once, not reproduced by a script |
-| `pcf init --namespace Tzk --name AgingBuckets --template dataset --run-npm-install false` | Wrote `package.json`, `pcf.pcfproj`, `pcfconfig.json`, `tsconfig.json`, `eslint.config.mjs` and an `AgingBuckets` folder. No npm run | Ran locally (scratch folder); observed once, not reproduced by a script |
+| `pcf init --namespace Tzk --name AgingBuckets --template dataset --run-npm-install false --outputDirectory component` | Wrote `package.json`, `component.pcfproj` (named after the output folder), `pcfconfig.json`, `tsconfig.json`, `eslint.config.mjs`, a `.gitignore` file and an `AgingBuckets` folder with a manifest and an `index.ts` stub. No npm run. The project file asks for the NuGet package `Microsoft.PowerApps.MSBuild.Pcf` with the version range `1.*`; it was never restored here | Ran locally; observed once, not reproduced by a script |
 | `pcf version --patchversion 5` | The control version in the manifest went from 0.0.1 to 0.0.5. `--strategy` together with `--patchversion` is refused ("but not both") | Ran locally (scratch folder); observed once, not reproduced by a script |
 | `connector init --connection-template NoAuth --generate-script-file --generate-settings-file` | Wrote `apiProperties.json`, `script.csx` and `settings.json` | Ran locally (scratch folder); observed once, not reproduced by a script |
 | `solution list`, `solution import`, `solution export`, `pcf push`, `connector list`, `connector create`, `org who` | Each stopped at once with "No profiles were found on this computer. Please run 'pac auth create' to create one." Nothing was sent to an environment | Ran locally (refused); observed once, not reproduced by a script |
@@ -59,26 +59,52 @@ Other things seen:
 - The YAML source layout: `solution unpack help` lists no option for a source format, and no other local command was found that writes that layout. The pages that describe it name Git integration and `pac solution clone`, which need an environment. See [ADR 1](adr/0001-xml-solution-layout.md).
 - A pack that succeeds does not show that an import succeeds.
 
+## Component checks
+
+`make node-lint`, `make node-types`, `make node-test` and `make node-build` run in `component/`:
+
+- `node-lint`: ESLint with the config that `pac pcf init` wrote, plus the typescript-eslint rules (`no-explicit-any` is on, see `component/eslint.config.mjs`).
+- `node-types`: `pcf-scripts refreshTypes` writes the manifest types, then `tsc --noEmit` with `strict` and `noUncheckedIndexedAccess`. The generated types folder is ignored by git, so `node-types` has to run before a type check on a fresh checkout. `node-lint` and `node-test` need no generated file (the tests only import types from it); `tests/test_docs.py` keeps the CI step order.
+- `node-test`: vitest with at most 2 workers and a coverage floor of 90 percent for lines, branches, functions and statements. The tests use jsdom, fast-check and an axe run.
+- `node-build`: `pcf-scripts build` validates the manifest, runs ESLint, bundles with webpack and writes the bundle to the `out` folder under the component. It then greps the bundle for dev tool names (vitest, jsdom, axe-core, fast-check, caniuse, node_modules) and fails on a hit.
+
+What these checks do not cover:
+
+- The fake context (`component/tests/fakes.ts`) has only the dataset fields that `index.ts` reads. It is cast to the platform type, so a change in the real platform object is not caught.
+- The next page request (`loadNextPage`) is only checked as a call on the fake. Whether the real dataset keeps earlier pages when it loads the next one was not tested. Until then the totals are only known to be right for a dataset that has one page.
+- axe runs in jsdom with the `region` and `color-contrast` rules off. An axe run on the demo page is planned for the demo PR and does not exist yet. jsdom has no layout, so contrast is not measured, and the component is a fragment inside a host page.
+- The dates come from a date-only column as a JavaScript date at local midnight, and the component reads the local calendar day. That reading was not checked against a real app.
+- The component shows amounts in the number format `1,234.56` with no currency, and the labels are English only.
+- `pcf-scripts` has telemetry code. The Makefile sets `PP_TOOLS_TELEMETRY_OPTOUT=1`, and the installed code turns the client off when that variable is set (check: `grep -n optOut component/node_modules/pcf-scripts/generated/pp-tooling-telemetry-node/AppInsightsConfigUtility.js`). Network traffic was not captured.
+- On macOS `pcf-scripts` builds its user settings path from the text `~/Library/` without expanding it (check: `grep -n 'Library' component/node_modules/pcf-scripts/generated/pp-tooling-telemetry-node/AppTelemetryConfigUtility.js`), so a folder named `~` appears inside `component/`. A first run wrote `telemetryEnabled` as true there, even with the opt-out set. `make node-telemetry` (a step of `node-types` and `node-build`) now writes that file with `telemetryEnabled` false before the tool runs, so both settings agree. After `make node-build`, check: `cat 'component/~/Library/Microsoft/PowerAppsCli/usersettings.json'`. The folder is ignored by git.
+- `pcf-scripts` and `pcf-start` are under Microsoft's terms for development tools. They are not in the bundle and are not redistributed (see THIRD_PARTY_NOTICES.md).
+- The NuGet package `Microsoft.PowerApps.MSBuild.Pcf` is pinned to 1.52.1 in the project file. It was never restored here, so the pin was not built.
+- The packages are pinned in `component/package-lock.json`. The installed `pcf-scripts` asks for `eslint` 8 or 9 and `typescript` 4 or 5, so those two stay on the older major versions.
+
 ## Round trip normalization
 
 The round trip runs only on the empty scaffold that `pac solution init` writes. No table, role, flow or component file has been through it.
 
 `src/ledgerpower/roundtrip.py` compares the source folder with the unpacked folder after these steps, and nothing else:
 
-- XML files are parsed and written back in canonical form: attribute order, whitespace between elements, comments, the byte order mark, line ends and the form of empty elements do not matter.
+- XML files are parsed with `xml.etree` and written back with `ET.canonicalize(strip_text=True)`. So attribute order, whitespace between elements, comments, the byte order mark, the form of empty elements and the document type line do not matter. Entities are expanded before the comparison, so an entity and its value are equal. Text is stripped at both ends, so `" a "` and `"a"` are equal; spaces inside the text stay. Line ends inside XML text become LF.
 - The text of `Managed` under `SolutionManifest` is ignored, because the pack type sets it.
 - An XML file whose root has no children, no attributes and no text is left out on both sides, because unpack does not write it.
-- Other files are compared byte for byte after the byte order mark and CRLF line ends are removed.
+- Other files (not ending in `.xml`) are compared byte for byte after the byte order mark is removed and every CRLF pair is changed to LF. A lone CR stays.
 
 The test fails, and does not skip, when the environment variable `CI` is `true` and dotnet is missing. On a laptop without dotnet it skips with a message. `make test` sets `CI=true`.
 
+## Error text from the CLI wrapper
+
+`src/ledgerpower/pac.py` builds the message for a failed command in this order: it takes the last 80 characters of the combined output (`clean` is then applied to that tail), escapes non-ASCII and control characters (a newline becomes the two characters `\n`, a backslash is doubled), and then keeps the first 80 characters of the escaped text. The escaped text is longer than the tail when it has special characters, so the end of the tail can be cut, and an escape sequence can be cut in the middle. The same `clean` call is used for file names in round trip errors.
+
 ## Test and runner setup
 
-- Tests need dotnet 11.0.100 (the `global.json` band, roll forward to the latest patch), uv, perl (the `dashes` target) and git on the machine. `make setup` needs network access to nuget.org and PyPI.
+- Tests need dotnet 11.0.100 (the `global.json` band, roll forward to the latest patch), uv, Node 22.12 or later with npm (the `component/` checks), perl and git (the `dashes` target) on the machine. `make setup` needs network access to nuget.org, PyPI and the npm registry. The npm packages come from `component/package-lock.json` with `npm ci --ignore-scripts`.
 - Python packages are installed from `requirements-dev.txt` with `--require-hashes`. The file comes from `uv pip compile pyproject.toml requirements-build.in --extra dev --generate-hashes --python-version 3.12`. The editable install of this package then runs with `--no-deps --no-build-isolation`, so nothing is fetched without a hash.
 - NuGet tool manifests have no hash field. `NuGet.config` clears all sources except nuget.org and maps package names to it. The expected CLI package is `Microsoft.PowerApps.CLI.Tool` 2.16.1, and `make tools` runs `dotnet nuget verify` on the restored package and requires the Microsoft Corporation author signing certificate (SHA256 fingerprint in the Makefile). A new CLI version needs the version and fingerprint changed together.
-- Self-hosted runner (private repo only): set `NUGET_PACKAGES` to a folder on the external disk, install perl, uv and the dotnet SDK on the runner, turn the setting for workflows from fork pull requests off, and keep `~/.ssh` and `~/.aws` out of the job environment. The workflow uses the label pair `self-hosted` and `tuzunko-local` while the repo is private.
-- The public branch of the workflow (`ubuntu-latest` with setup-uv and setup-dotnet) has never run. Before the repo goes public, remove the runner, switch the repo to public CI and run the workflow once on main.
+- Self-hosted runner (private repo only): `make node-version` runs first and fails with a clear message when Node is older than `engines` in `component/package.json` (22.12.0, also in `.nvmrc`); the public branch installs that version with setup-node. Set `NUGET_PACKAGES` to a folder on the external disk, install perl, uv, Node and the dotnet SDK on the runner, turn the setting for workflows from fork pull requests off, and keep `~/.ssh` and `~/.aws` out of the job environment. The workflow uses the label pair `self-hosted` and `tuzunko-local` while the repo is private.
+- The public branch of the workflow (`ubuntu-latest` with setup-uv, setup-dotnet and setup-node) has never run. Before the repo goes public, remove the runner, switch the repo to public CI and run the workflow once on main.
 - `make tools` turns CLI telemetry off for the user running it and checks the status. No test changes the telemetry setting, because a test with a temporary home folder hung the CLI.
 - `requirements-dev.txt` is a lock made on one platform (macOS arm64, Python 3.12). The public ubuntu CI branch has not run, so the lock has not been tried there.
 - `tests/test_roundtrip_cli.py` checks the exact tail of one CLI error message. It depends on the pac 2.16.1 wording and must be updated with every CLI version bump.

@@ -1,0 +1,19 @@
+{
+  "note": "Hand-derived. daysPastDue is asOf minus dueDate in whole days. Synthetic dates only.",
+  "cases": [
+    { "name": "same day", "dueDate": "2026-03-31", "asOf": "2026-03-31", "daysPastDue": 0, "bucket": "current" },
+    { "name": "due in 15 days", "dueDate": "2026-04-15", "asOf": "2026-03-31", "daysPastDue": -15, "bucket": "current" },
+    { "name": "1 day late", "dueDate": "2026-03-30", "asOf": "2026-03-31", "daysPastDue": 1, "bucket": "d1_30" },
+    { "name": "30 days late", "dueDate": "2026-03-01", "asOf": "2026-03-31", "daysPastDue": 30, "bucket": "d1_30" },
+    { "name": "31 days late", "dueDate": "2026-02-28", "asOf": "2026-03-31", "daysPastDue": 31, "bucket": "d31_60" },
+    { "name": "60 days late", "dueDate": "2026-01-30", "asOf": "2026-03-31", "daysPastDue": 60, "bucket": "d31_60" },
+    { "name": "61 days late", "dueDate": "2026-01-29", "asOf": "2026-03-31", "daysPastDue": 61, "bucket": "d61_90" },
+    { "name": "90 days late", "dueDate": "2025-12-31", "asOf": "2026-03-31", "daysPastDue": 90, "bucket": "d61_90" },
+    { "name": "91 days late", "dueDate": "2025-12-30", "asOf": "2026-03-31", "daysPastDue": 91, "bucket": "d91_plus" },
+    { "name": "leap day to next day", "dueDate": "2024-02-29", "asOf": "2024-03-01", "daysPastDue": 1, "bucket": "d1_30" },
+    { "name": "span over a leap day", "dueDate": "2024-02-28", "asOf": "2024-03-01", "daysPastDue": 2, "bucket": "d1_30" },
+    { "name": "span over a non leap February", "dueDate": "2025-02-28", "asOf": "2025-03-01", "daysPastDue": 1, "bucket": "d1_30" },
+    { "name": "one year across a leap day", "dueDate": "2023-03-01", "asOf": "2024-03-01", "daysPastDue": 366, "bucket": "d91_plus" },
+    { "name": "one year with no leap day", "dueDate": "2025-03-01", "asOf": "2026-03-01", "daysPastDue": 365, "bucket": "d91_plus" }
+  ]
+}
