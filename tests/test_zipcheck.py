@@ -17,12 +17,22 @@ TABLES = ["tzk_approval", "tzk_invoice", "tzk_vendor"]
 APP_ID = "{dfa4f00c-3c7e-5d9b-ac99-829b3953033b}"
 APP_FILE = "AppModules/tzk_ledgerpower/AppModule.xml"
 MAP_FILE = "AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml"
+FLOW_ENTRY = "Workflows/InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json"
+FLOW_ID = "{912307ca-68ed-5833-842f-7f72c9b39b56}"
+VARIABLES = ["tzk_approvalthresholdcents", "tzk_approveremail"]
+REFERENCES = ["tzk_ledgerpower_approvals", "tzk_ledgerpower_dataverse"]
+
+
+def variable_entry(name: str) -> str:
+    return f"environmentvariabledefinitions/{name}/environmentvariabledefinition.xml"
 
 
 def customizations(
     tables: list[str] = TABLES,
     roles: list[str] = ROLES,
     controls: list[str] | None = None,
+    flows: tuple[str, ...] = (f"/{FLOW_ENTRY}",),
+    references: list[str] = REFERENCES,
 ) -> str:
     controls = [CONTROL] if controls is None else controls
     rows = "".join(f"<Entity><Name>{t}</Name></Entity>" for t in tables)
@@ -30,9 +40,18 @@ def customizations(
     parts = "".join(
         f"<CustomControl><Name>{c}</Name></CustomControl>" for c in controls
     )
+    work = "".join(
+        f"<Workflow><JsonFileName>{f}</JsonFileName></Workflow>" for f in flows
+    )
+    links = "".join(
+        f'<connectionreference connectionreferencelogicalname="{n}" />'
+        for n in references
+    )
     return (
         f"<ImportExportXml><Entities>{rows}</Entities><Roles>{people}</Roles>"
-        f"<CustomControls>{parts}</CustomControls></ImportExportXml>"
+        f"<Workflows>{work}</Workflows>"
+        f"<CustomControls>{parts}</CustomControls>"
+        f"<connectionreferences>{links}</connectionreferences></ImportExportXml>"
     )
 
 
@@ -41,12 +60,18 @@ def solution(
     name: str = CONTROL,
     app_id: str = APP_ID,
     site_map: str = "tzk_ledgerpower",
+    flow_id: str = FLOW_ID,
+    variables: list[str] = VARIABLES,
 ) -> str:
     item = f'<RootComponent type="{root_type}" schemaName="{name}" />'
     if site_map:
         item += f'<RootComponent type="62" schemaName="{site_map}" />'
     if app_id:
         item += f'<RootComponent type="80" id="{app_id}" />'
+    if flow_id:
+        item += f'<RootComponent type="29" id="{flow_id}" />'
+    for variable in variables:
+        item += f'<RootComponent type="380" schemaName="{variable}" />'
     return (
         "<ImportExportXml><SolutionManifest><RootComponents>"
         f"{item}</RootComponents></SolutionManifest></ImportExportXml>"
@@ -61,7 +86,10 @@ def make_zip(path: Path, skip: str = "", extra: str = "", **parts: str | bytes) 
         f"Controls/{CONTROL}/bundle.js": "x",
         APP_FILE: "<AppModule />",
         MAP_FILE: "<AppModuleSiteMap />",
+        FLOW_ENTRY: (SOURCE / FLOW_ENTRY).read_bytes(),
     }
+    for variable in VARIABLES:
+        entries[variable_entry(variable)] = "<environmentvariabledefinition />"
     entries.update(parts)
     with zipfile.ZipFile(path, "w") as archive:
         for name, text in entries.items():
@@ -128,6 +156,56 @@ def test_app_file_missing_is_found(tmp_path: Path, entry: str) -> None:
 def test_app_root_component_must_match_the_source(tmp_path: Path, app_id: str) -> None:
     path = make_zip(tmp_path / "a.zip", **{"solution.xml": solution(app_id=app_id)})
     assert run(path) == ["the app modules are not the root components of the zip"]
+
+
+@pytest.mark.parametrize("entry", [FLOW_ENTRY, *map(variable_entry, VARIABLES)])
+def test_flow_or_variable_file_missing_is_found(tmp_path: Path, entry: str) -> None:
+    path = make_zip(tmp_path / "a.zip", skip=entry)
+    assert run(path) == [f"entry {entry} is missing"]
+
+
+def test_changed_flow_file_is_found(tmp_path: Path) -> None:
+    body = (SOURCE / FLOW_ENTRY).read_bytes() + b" "
+    path = make_zip(tmp_path / "a.zip", **{FLOW_ENTRY: body.decode("utf-8")})
+    assert run(path) == [f"entry {FLOW_ENTRY} differs from the source"]
+
+
+def test_variable_file_with_another_root_is_found(tmp_path: Path) -> None:
+    entry = variable_entry(VARIABLES[0])
+    path = make_zip(tmp_path / "a.zip", **{entry: "<other />"})
+    assert run(path) == [f"entry {entry} has no environmentvariabledefinition root"]
+
+
+@pytest.mark.parametrize(
+    ("part", "text", "problem"),
+    [
+        (
+            "customizations.xml",
+            customizations(flows=()),
+            "the flows in the zip differ from the source",
+        ),
+        (
+            "customizations.xml",
+            customizations(references=REFERENCES[:1]),
+            "the connection references in the zip differ from the source",
+        ),
+        (
+            "solution.xml",
+            solution(flow_id=""),
+            "the flows are not the root components of the zip",
+        ),
+        (
+            "solution.xml",
+            solution(variables=VARIABLES[:1]),
+            "the variables are not the root components of the zip",
+        ),
+    ],
+)
+def test_flow_parts_must_match_the_source(
+    tmp_path: Path, part: str, text: str, problem: str
+) -> None:
+    path = make_zip(tmp_path / "a.zip", **{part: text})
+    assert run(path) == [problem]
 
 
 def test_bad_crc_in_an_entry_is_a_clean_problem(tmp_path: Path) -> None:
@@ -290,3 +368,12 @@ def test_repeated_entry_name_is_found(tmp_path: Path, entry: str) -> None:
     with pytest.warns(UserWarning, match="Duplicate name"):
         path = make_zip(tmp_path / "a.zip", extra=entry)
     assert run(path) == [f"entry {entry} repeats in the zip"]
+
+
+def test_unreadable_flow_file_in_the_source_is_reported(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    (source / "Workflows").mkdir(parents=True)
+    data = "<Workflow><JsonFileName>/Workflows/a.json</JsonFileName></Workflow>"
+    (source / "Workflows" / "a.json.data.xml").write_text(data, encoding="utf-8")
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    assert result[-1] == "a flow file in the source cannot be read"

@@ -78,6 +78,73 @@ def source_site_maps(source: Path) -> list[str]:
     return sorted(p.parent.name for p in folder.glob("*/AppModuleSiteMap.xml"))
 
 
+def source_flows(source: Path) -> list[tuple[str, str]]:
+    found = []
+    for path in (source / "Workflows").glob("*.json.data.xml"):
+        root = parse_source(path, "a flow data file in the source")
+        name = "/Workflows/" + path.name.removesuffix(".data.xml")
+        found.append((name, root.get("WorkflowId", "")))
+    return sorted(found)
+
+
+def source_variables(source: Path) -> list[str]:
+    folder = source / "environmentvariabledefinitions"
+    return sorted(
+        p.parent.name for p in folder.glob("*/environmentvariabledefinition.xml")
+    )
+
+
+def reference_names(root: ET.Element) -> list[str]:
+    items = root.findall("connectionreferences/connectionreference")
+    return sorted(i.get("connectionreferencelogicalname", "") for i in items)
+
+
+def source_references(source: Path) -> list[str]:
+    path = source / "Other" / "Customizations.xml"
+    return reference_names(parse_source(path, "the customizations file in the source"))
+
+
+def check_flow_parts(
+    archive: zipfile.ZipFile,
+    source: Path,
+    custom: ET.Element,
+    roots: list[ET.Element],
+) -> list[str]:
+    problems: list[str] = []
+    flows = source_flows(source)
+    listed = [
+        w.findtext("JsonFileName", "") for w in custom.findall("Workflows/Workflow")
+    ]
+    if sorted(listed) != [name for name, _ in flows]:
+        problems.append("the flows in the zip differ from the source")
+    for name, _ in flows:
+        entry = name.removeprefix("/")
+        try:
+            wanted = read_bytes(source / entry)
+        except ReadError:
+            raise ZipCheckError("a flow file in the source cannot be read") from None
+        if entry not in archive.namelist():
+            problems.append(f"entry {entry} is missing")
+        elif read_entry(archive, entry) != wanted:
+            problems.append(f"entry {entry} differs from the source")
+    found = sorted(r.get("id", "") for r in roots if r.get("type") == "29")
+    if found != sorted(flow_id for _, flow_id in flows):
+        problems.append("the flows are not the root components of the zip")
+    variables = source_variables(source)
+    for variable in variables:
+        entry = (
+            f"environmentvariabledefinitions/{variable}/"
+            "environmentvariabledefinition.xml"
+        )
+        problems += root_name(archive, entry, "environmentvariabledefinition")
+    found = sorted(r.get("schemaName", "") for r in roots if r.get("type") == "380")
+    if found != variables:
+        problems.append("the variables are not the root components of the zip")
+    if reference_names(custom) != source_references(source):
+        problems.append("the connection references in the zip differ from the source")
+    return problems
+
+
 def control_name(manifest: Path, prefix: str) -> str:
     node = parse_source(manifest, "the component manifest").find("control")
     if node is None:
@@ -148,6 +215,7 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
                 )
             for name in ("ControlManifest.xml", "bundle.js"):
                 read_entry(archive, f"Controls/{control}/{name}")
+            problems += check_flow_parts(archive, source, custom, roots)
         except ZipCheckError as error:
             problems.append(clean(str(error), 120))
     return problems
