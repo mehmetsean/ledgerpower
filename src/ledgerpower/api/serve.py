@@ -1,6 +1,9 @@
 import argparse
 import asyncio
+import contextlib
+import socket
 import sys
+import threading
 from collections.abc import Callable, MutableMapping, Sequence
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -14,17 +17,39 @@ from ledgerpower.api.app import (
     error_body,
     send_json,
 )
+from ledgerpower.pac import clean
 from ledgerpower.synthmap import SynthError
 
 HOST = "127.0.0.1"
 DEFAULT_PORT = 8000
 SOCKET_SECONDS = 10
+REQUEST_SECONDS: float = 15
+MAX_CONNECTIONS = 16
 
 
 def handler_for(app: ASGIApp) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         timeout = SOCKET_SECONDS
         default_request_version = "HTTP/1.0"
+        raw_requestline: bytes
+
+        def setup(self) -> None:
+            super().setup()
+            self.deadline = threading.Timer(REQUEST_SECONDS, self.cut)
+            self.deadline.daemon = True
+            self.deadline.start()
+
+        def cut(self) -> None:
+            with contextlib.suppress(OSError):
+                self.connection.shutdown(socket.SHUT_RDWR)
+
+        def handle(self) -> None:
+            with contextlib.suppress(ConnectionError):
+                super().handle()
+
+        def finish(self) -> None:
+            self.deadline.cancel()
+            super().finish()
 
         def __getattr__(self, name: str) -> Callable[[], None]:
             if name.startswith("do_"):
@@ -66,7 +91,15 @@ def handler_for(app: ASGIApp) -> type[BaseHTTPRequestHandler]:
             self, code: int, message: str | None = None, explain: str | None = None
         ) -> None:
             body = error_body(400, "the request is not valid")
-            asyncio.run(send_json(self.reply, code, body, "GET"))
+            first = self.raw_requestline.split(maxsplit=1)[:1]
+            method = "HEAD" if first == [b"HEAD"] else "GET"
+            asyncio.run(send_json(self.reply, code, body, method))
+
+        def log_request(self, code: int | str = "-", size: int | str = "-") -> None:
+            command, path = "-", "-"
+            if self.command:
+                command, path = self.command, self.path.partition("?")[0]
+            self.log_message('"%s %s" %s', clean(command), clean(path), code)
 
         def version_string(self) -> str:
             return "ledgerpower"
@@ -74,8 +107,34 @@ def handler_for(app: ASGIApp) -> type[BaseHTTPRequestHandler]:
     return Handler
 
 
-def make_server(app: ASGIApp, port: int) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer((HOST, port), handler_for(app))
+class LocalServer(ThreadingHTTPServer):
+    def __init__(
+        self, port: int, handler: type[BaseHTTPRequestHandler], connections: int
+    ) -> None:
+        super().__init__((HOST, port), handler)
+        self.slots = threading.BoundedSemaphore(connections)
+
+    def process_request(self, request: Any, client_address: Any) -> None:
+        if not self.slots.acquire(blocking=False):
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except BaseException:
+            self.slots.release()
+            raise
+
+    def process_request_thread(self, request: Any, client_address: Any) -> None:
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self.slots.release()
+
+
+def make_server(
+    app: ASGIApp, port: int, connections: int = MAX_CONNECTIONS
+) -> ThreadingHTTPServer:
+    return LocalServer(port, handler_for(app), connections)
 
 
 def port_number(text: str) -> int:
@@ -84,11 +143,15 @@ def port_number(text: str) -> int:
     return int(text)
 
 
-def main(argv: Sequence[str] | None = None) -> int:
+def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="python -m ledgerpower.api.serve")
     parser.add_argument("--data", type=Path, required=True)
     parser.add_argument("--port", type=port_number, default=DEFAULT_PORT)
-    args = parser.parse_args(argv)
+    return parser
+
+
+def main(argv: Sequence[str] | None = None) -> int:
+    args = build_parser().parse_args(argv)
     try:
         app = create_app(args.data)
         server = make_server(app, args.port)

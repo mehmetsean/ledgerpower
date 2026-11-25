@@ -2,6 +2,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from ledgerpower.pac import clean, run_pac
+from ledgerpower.solutioncheck import XML_MESSAGES, XmlRefused, parse_xml
 
 XSI = "http://www.w3.org/2001/XMLSchema-instance"
 MAX_FILE_BYTES = 20_000_000
@@ -16,9 +17,9 @@ class RoundTripError(Exception):
 
 def _parse(data: bytes) -> ET.Element:
     try:
-        return ET.fromstring(data)
-    except (ET.ParseError, ValueError, LookupError, RecursionError):
-        raise RoundTripError("XML is not well formed") from None
+        return parse_xml(data)
+    except XmlRefused as error:
+        raise RoundTripError(XML_MESSAGES[error.kind]) from None
 
 
 def normalize_xml(data: bytes) -> str:

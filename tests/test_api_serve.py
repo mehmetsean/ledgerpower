@@ -2,37 +2,63 @@ import asyncio
 import http.client
 import json
 import re
+import shlex
 import socket
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
-from http.server import ThreadingHTTPServer
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 
-from ledgerpower.api.app import API_KEY_ENV
+from ledgerpower.api.app import (
+    API_KEY_ENV,
+    KEY_HEADER,
+    PLACEHOLDER_KEY,
+    ASGIApp,
+)
 from ledgerpower.api.serve import (
+    DEFAULT_PORT,
     HOST,
+    MAX_CONNECTIONS,
+    REQUEST_SECONDS,
+    SOCKET_SECONDS,
+    build_parser,
     handler_for,
     main,
     make_server,
     port_number,
 )
-from tests.api_support import KEY, hand_data, make_app
+from tests.api_support import KEY, call, hand_data, make_app
+
+ROOT = Path(__file__).resolve().parent.parent
+BAD_BODY = {"error": {"code": "bad_request", "message": "the request is not valid"}}
+LINE_LIMIT = 65536
+
+
+@contextmanager
+def running(app: ASGIApp, **options: int) -> Iterator[ThreadingHTTPServer]:
+    made = make_server(app, 0, **options)
+    thread = threading.Thread(target=made.serve_forever, daemon=True)
+    thread.start()
+    try:
+        yield made
+    finally:
+        made.shutdown()
+        made.server_close()
+        thread.join(timeout=5)
 
 
 @pytest.fixture(scope="module")
 def server(tmp_path_factory: pytest.TempPathFactory) -> Iterator[ThreadingHTTPServer]:
     app = make_app(hand_data(tmp_path_factory.mktemp("serve")))
-    made = make_server(app, 0)
-    thread = threading.Thread(target=made.serve_forever, daemon=True)
-    thread.start()
-    yield made
-    made.shutdown()
-    made.server_close()
-    thread.join(timeout=5)
+    with running(app) as made:
+        yield made
 
 
 def fetch(
@@ -119,6 +145,201 @@ def test_malformed_request_line_gets_the_json_error_shape(
     assert json.loads(body) == {
         "error": {"code": "bad_request", "message": "the request is not valid"}
     }
+
+
+def too_long(start: bytes) -> bytes:
+    return start + b"a" * (LINE_LIMIT + 1 - len(start))
+
+
+PARSE_FAILURES = [
+    (400, b"%s / extra HTTP/1.1 more\r\n"),
+    (400, b"%s / HTTP/x\r\n"),
+    (414, too_long(b"%s /")),
+    (431, b"%s / HTTP/1.1\r\n" + too_long(b"A: ")),
+    (505, b"%s / HTTP/2.0\r\n"),
+]
+
+
+@pytest.mark.parametrize("method", [b"GET", b"HEAD"])
+@pytest.mark.parametrize(("status", "template"), PARSE_FAILURES)
+def test_parse_failures_over_a_socket(
+    server: ThreadingHTTPServer, status: int, template: bytes, method: bytes
+) -> None:
+    data = template.replace(b"%s", method)
+    if status == 414:
+        data = too_long(method + b" /")
+    reply = raw(server, data)
+    head, _, body = reply.partition(b"\r\n\r\n")
+    assert head.split(b"\r\n")[0].split()[1] == str(status).encode()
+    if method == b"HEAD":
+        assert body == b""
+    else:
+        assert json.loads(body) == BAD_BODY
+
+
+def test_slow_request_is_cut_off(
+    server: ThreadingHTTPServer, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ledgerpower.api.serve.REQUEST_SECONDS", 0.5)
+    started = time.monotonic()
+    with socket.create_connection((HOST, server.server_port), timeout=5) as sock:
+        sock.sendall(b"GET /invoices HTTP/1.1\r\nA: ")
+        sock.settimeout(0.05)
+        closed = False
+        while not closed and time.monotonic() - started < 5:
+            try:
+                sock.sendall(b"a")
+                closed = sock.recv(4096) == b""
+            except TimeoutError:
+                continue
+            except OSError:
+                closed = True
+    took = time.monotonic() - started
+    assert closed
+    assert 0.4 < took < 4
+    assert fetch(server, "/invoices")[0] == 200
+
+
+def test_silent_connection_is_dropped(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr("ledgerpower.api.serve.SOCKET_SECONDS", 0.3)
+    app = make_app(hand_data(tmp_path))
+    with running(app) as made:
+        started = time.monotonic()
+        with socket.create_connection((HOST, made.server_port), timeout=5) as sock:
+            assert sock.recv(4096) == b""
+    assert 0.2 < time.monotonic() - started < 4
+
+
+def test_connections_over_the_cap_are_closed(tmp_path: Path) -> None:
+    app = make_app(hand_data(tmp_path))
+    request = b"GET /invoices HTTP/1.0\r\nX-API-Key: " + KEY.encode() + b"\r\n\r\n"
+    with running(app, connections=1) as made:
+        address = (HOST, made.server_port)
+        with socket.create_connection(address, timeout=5):
+            with socket.create_connection(address, timeout=5) as second:
+                assert second.recv(4096) == b""
+        deadline = time.monotonic() + 5
+        reply = b""
+        while not reply and time.monotonic() < deadline:
+            try:
+                reply = raw(made, request)
+            except OSError:
+                reply = b""
+        assert reply.startswith(b"HTTP/1.0 200")
+        assert raw(made, request).startswith(b"HTTP/1.0 200")
+
+
+def test_slot_is_freed_when_a_thread_cannot_start(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def boom(*args: object) -> None:
+        raise RuntimeError("no thread")
+
+    made = make_server(make_app(hand_data(tmp_path)), 0, connections=1)
+    try:
+        monkeypatch.setattr(ThreadingHTTPServer, "process_request", boom)
+        for _ in range(2):
+            with socket.socket() as sock:
+                with pytest.raises(RuntimeError, match=f"^{re.escape('no thread')}$"):
+                    made.process_request(sock, (HOST, 1))
+    finally:
+        made.server_close()
+
+
+@pytest.mark.parametrize("error", [BrokenPipeError, ConnectionResetError])
+def test_client_that_leaves_during_the_reply_gives_no_traceback(
+    server: ThreadingHTTPServer,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    error: type[ConnectionError],
+) -> None:
+    calls: list[int] = []
+
+    def gone(self: object, data: bytes) -> int:
+        calls.append(len(data))
+        raise error("gone")
+
+    monkeypatch.setattr("socketserver._SocketWriter.write", gone)
+    request = b"GET /invoices HTTP/1.0\r\n\r\n"
+    assert raw(server, request) == b""
+    assert raw(server, b"GET / HTTP/2.0\r\n") == b""
+    assert len(calls) == 2
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_client_that_resets_during_the_read_gives_no_traceback(
+    server: ThreadingHTTPServer,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    calls: list[int] = []
+
+    def reset(self: BaseHTTPRequestHandler) -> None:
+        calls.append(1)
+        raise ConnectionResetError("reset")
+
+    monkeypatch.setattr(BaseHTTPRequestHandler, "handle_one_request", reset)
+    assert raw(server, b"") == b""
+    assert calls == [1]
+    assert "Traceback" not in capsys.readouterr().err
+
+
+def test_access_log_has_the_path_without_the_query(
+    server: ThreadingHTTPServer, capsys: pytest.CaptureFixture[str]
+) -> None:
+    capsys.readouterr()
+    assert fetch(server, "/vendors/V-1?token=hidden-value")[0] == 400
+    raw(server, b"GET /x?token=hidden-value more words HTTP/1.1\r\n")
+    raw(server, b"GET /x\x1b[31m?token=hidden-value HTTP/1.0\r\n\r\n")
+    log = capsys.readouterr().err
+    assert '"GET /vendors/V-1" 400' in log
+    assert '"- -" 400' in log
+    assert re.search(r'"GET /x\\+x1b\[31m" 401', log)
+    assert "hidden-value" not in log
+    assert "?" not in log
+    assert "\x1b" not in log
+
+
+def test_documented_server_limits_are_the_limits() -> None:
+    assert (MAX_CONNECTIONS, REQUEST_SECONDS, SOCKET_SECONDS) == (16, 15, 10)
+    for name in ("SECURITY.md", "docs/adr/0003-hand-written-swagger.md"):
+        text = (ROOT / name).read_text(encoding="utf-8")
+        assert f"at most {MAX_CONNECTIONS} connections" in text, name
+        assert f"after {REQUEST_SECONDS} seconds" in text, name
+        assert f"silent for {SOCKET_SECONDS} seconds" in text, name
+
+
+def readme_run_section() -> str:
+    text = (ROOT / "README.md").read_text(encoding="utf-8")
+    return text.split("## Run the API on your machine")[1].split("\n## ")[0]
+
+
+def test_readme_commands_match_the_code(tmp_path: Path) -> None:
+    section = readme_run_section()
+    commands = re.findall(r"(?m)^[0-9]\. [^`\n]*`([^`]+)`$", section)
+    assert len(commands) == 4
+    data, key, start, ask = (shlex.split(command) for command in commands)
+    spec = (ROOT / "docs" / "spec.md").read_text(encoding="utf-8")
+    assert f"\n{shlex.join(data).removeprefix('.venv/bin/')}\n" in spec
+    assert key == ["export", f"{API_KEY_ENV}={PLACEHOLDER_KEY}"]
+    assert start[:3] == [".venv/bin/python", "-m", "ledgerpower.api.serve"]
+    options = build_parser().parse_args(start[3:])
+    assert options.data == Path(data[data.index("--out") + 1])
+    assert options.port == DEFAULT_PORT
+    assert f"port {DEFAULT_PORT} is taken, add `--port 0`" in section
+    assert build_parser().parse_args([*start[3:], "--port", "0"]).port == 0
+    assert ask[:2] == ["curl", "-H"]
+    name, value = ask[2].split(": ")
+    assert name.lower().encode() == KEY_HEADER
+    assert value == f"${API_KEY_ENV}"
+    url = urlsplit(ask[3])
+    assert (url.scheme, url.hostname, url.port) == ("http", HOST, DEFAULT_PORT)
+    app = make_app(hand_data(tmp_path))
+    assert call(app, url.path, url.query).status == 200
+    for status in ("400", "414", "431", "505"):
+        assert status in section
 
 
 def test_handler_has_no_other_made_up_attributes(tmp_path: Path) -> None:

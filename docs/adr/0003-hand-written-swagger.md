@@ -30,9 +30,9 @@ Where the files live: the two connector files are in the top-level folder `conne
 
 Consequences:
 
-- `tests/test_contract.py` checks that the operations and query parameters in the file are the ones the app accepts, that the documented number limits are the real ones, and that responses fit the schema for their status code. A route that exists only in the code is found only if it is added to the route table in `app.py`.
-- `tests/contract.py` handles only the schema keys in the file and raises on any other key. It is not a full JSON Schema validator.
+- `tests/test_contract.py` compares the base path, the operations, the parameters, the documented status codes and the response schemas (keys, types, formats, patterns, lists of values and limits) with a table built from the constants of the app, calls the app to check the parameter rules, and checks that responses fit the schema for their status code. A route that exists only in the code is found only if it is added to the route table in `app.py`.
+- `tests/contract.py` handles only the schema keys in the file and raises on any other key, on a key that does not apply to the type, on an unknown format and on a key beside `$ref`. It is not a full JSON Schema validator.
 - No tool checked the file against the Swagger 2.0 specification, and no environment imported it. `make connector` runs this repo's own rules only.
-- The app has one shared API key, no TLS, no rate limit and loads the CSV files once at start. The server is for a run on one machine.
+- The app has one shared API key, no TLS, no rate limit and loads the CSV files once at start. The server holds at most 16 connections, drops one that is silent for 10 seconds and cuts any connection off after 15 seconds, so a few slow clients can still make others wait or be refused. The server is for a run on one machine.
 - The `status` filter of the API (`open` or `paid`) comes from the payment rows. It is not the status choice of the `tzk_invoice` table.
 - The host in the file is a placeholder that ends in `.invalid`, so a connector made from it cannot call anything until the host is changed.

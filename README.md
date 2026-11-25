@@ -30,13 +30,13 @@ Three labels are used in every doc, so a reader can see what was checked:
 2. Install: `make setup` (it checks the Node version against `engines` in `component/package.json` first, then restores the CLI from NuGet, turns its telemetry off and checks that, then installs the npm packages into the component folder). Check the size with `du -sh component/node_modules`.
 3. Run all checks: `make check`
 
-`make check` runs ruff, `mypy --strict` on `src`, `tests` and `tools`, a check for dash characters, pytest with coverage (at least 90 percent, branch coverage on, for `src/ledgerpower` and `tools`), `make solution` (the table and role files are equal to a fresh run of the script, and the checker finds nothing), `make connector` (the two connector files give no finding), the component checks (`make node-lint`, `make node-types`, `make node-test` and `make node-build`: ESLint, `tsc --noEmit`, vitest with a 90 percent coverage floor, and the component build) and `make pack` (`dotnet build` of the solution project, then a check of the zip). `make pack` needs network access to NuGet the first time, and the build runs npm inside `dotnet build` (`npm install` in `component/`). `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip. The CI workflow runs `make setup`, `lint`, `types`, `dashes`, `test`, `solution`, `node-lint`, `node-types`, `node-test`, `node-build` and `pack`. `make setup` also installs synthbiz from its GitHub repository, so it needs network access and read access there; the tests that need it fail when `CI` is `true` and skip otherwise. The check needs network access once, to restore the CLI, its packages and synthbiz. `make demo` rewrites `demo/index.html`; it is not part of `make check`, and `tests/test_demo.py` fails when the committed page differs from a fresh run.
+`make check` runs ruff, `mypy --strict` on `src`, `tests` and `tools`, a check for dash characters, pytest with coverage (at least 90 percent, branch coverage on, for `src/ledgerpower` and `tools`), `make solution` (the table and role files are equal to a fresh run of the script, and the checker finds nothing), `make connector` (the two connector files give no finding), the component checks (`make node-lint`, `make node-types`, `make node-test` and `make node-build`: ESLint, `tsc --noEmit`, vitest with a 90 percent coverage floor, and the component build) and `make pack` (`dotnet build` of the solution project, then a check of the zip). `make pack` needs network access to NuGet the first time, and the build runs npm inside `dotnet build` (`npm install` in `component/`). `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `node-lint`, `node-types`, `node-test`, `node-build` and `pack`. `make setup` also installs synthbiz from its GitHub repository, so it needs network access and read access there; the tests that need it fail when `CI` is `true` and skip otherwise. The check needs network access once, to restore the CLI, its packages and synthbiz. `make demo` rewrites `demo/index.html`; it is not part of `make check`, and `tests/test_demo.py` fails when the committed page differs from a fresh run.
 
 All data in this repo is synthetic and comes from synthbiz. The only data file in the repo is the demo page, which holds totals computed from it. See [DATA.md](DATA.md).
 
 ## Run the API on your machine
 
-After `make setup`, from the repo root. The key is any text of 16 to 128 visible ASCII characters. Pick your own.
+After `make setup`, from the repo root. The key is any text of 16 to 128 visible ASCII characters. Replace the placeholder in step 2 with your own text: the server refuses to start with the placeholder.
 
 1. Write the synthetic data: `.venv/bin/synthbiz generate --seed 42 --months 12 --size small --anomaly-rate 0.02 --out data/csv`
 2. Set the key: `export LEDGERPOWER_API_KEY=choose-your-own-long-key`
@@ -44,7 +44,7 @@ After `make setup`, from the repo root. The key is any text of 16 to 128 visible
 4. In a second terminal, run the command of step 2 again.
 5. In that terminal, ask for the open invoices by age: `curl -H "X-API-Key: $LEDGERPOWER_API_KEY" "http://127.0.0.1:8000/aging?as_of=2025-06-30"`
 
-If port 8000 is taken, add `--port 0` to step 3 and use the address it prints. The server listens on 127.0.0.1 only and has no TLS.
+If port 8000 is taken, add `--port 0` to step 3 and use the address it prints. The server listens on 127.0.0.1 only and has no TLS. It holds a limited number of connections and cuts off slow ones (see [SECURITY.md](SECURITY.md)). A request that the server cannot parse gets 400, 414, 431 or 505 with the error shape and the code `bad_request`; these answers are not listed in the Swagger file. The access log shows the method, the path and the status, without the query string.
 
 ## Limits
 
@@ -56,7 +56,7 @@ If port 8000 is taken, add `--port 0` to step 3 and use the address it prints. T
 - `pac solution pack` and `dotnet build` print a warning that the app module and the site map are root components "not defined in customizations". The app files are in the zip and the round trip keeps them; what the warning means for an import is not known.
 - The demo page uses a Python version of the bucket logic. The built component is not mounted in a page or in an app.
 - The CLI rows in docs/local-limits.md marked "observed once, not reproduced by a script" were typed by hand once.
-- The public branch of the CI workflow (setup-uv, setup-dotnet and setup-node) has never run. Run it once before the repo goes public. See [docs/local-limits.md](docs/local-limits.md).
+- The CI branch that runs on `ubuntu-latest` (setup-uv, setup-dotnet and setup-node) has never run. See [docs/local-limits.md](docs/local-limits.md).
 - The CLI was tried on one machine only, with one version. See [docs/local-limits.md](docs/local-limits.md).
 
 Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance. The approval example is planned as an illustration on synthetic data, not a control design for any real company.

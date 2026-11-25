@@ -130,6 +130,28 @@ def test_check_target_runs_every_ci_step() -> None:
     assert wanted == set(line.group(1).split())
 
 
+def workflow_steps() -> list[str]:
+    text = read(ROOT / ".github" / "workflows" / "ci.yml")
+    return re.findall(r"run: make ([a-z-]+)", text)
+
+
+def test_readme_ci_list_equals_the_workflow_steps() -> None:
+    line = re.search(r"The CI workflow runs (.*?)\. ", read(ROOT / "README.md"))
+    assert line is not None
+    named = re.findall(r"`(?:make )?([a-z-]+)`", line.group(1))
+    assert named
+    assert sorted(named) == sorted(workflow_steps())
+
+
+def test_spec_ci_list_equals_the_workflow_steps() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"Built today: (.*?)\. Planned:", spec)
+    assert line is not None
+    named = re.findall(r"`(?:make )?([a-z-]+)`", line.group(1))
+    assert named
+    assert sorted(named) == sorted(workflow_steps())
+
+
 def test_spec_names_the_connector_rules() -> None:
     spec = read(ROOT / "docs" / "spec.md")
     line = re.search(r"Its rules are called (.*?)\. Each file", spec)
