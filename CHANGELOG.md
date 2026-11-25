@@ -7,3 +7,5 @@
 - Solution project from `pac solution init`, with the NuGet package versions in the project file fixed.
 - Pack and unpack round trip test with a defined normalization, and docs/local-limits.md with the result of each CLI command tried.
 - ADR 1 (XML solution layout) and ADR 7 (CLI pinned as a local tool).
+- Code component `AgingBuckets` (dataset template from `pac pcf init`): `aging.ts`, `view.ts`, `index.ts`, a fake context, unit, fast-check property and jsdom axe tests, ESLint, `tsc`, and the node targets in the Makefile wired into `make check` and the CI workflow. Shared bucket edge cases in `tests/aging-cases.json`.
+- Docs: round trip normalization details, the error text order in `pac.clean`, git and perl in the prerequisites, notices for the npm packages.
