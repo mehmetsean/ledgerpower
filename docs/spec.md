@@ -10,7 +10,7 @@ ledgerpower is planned to be a small Power Platform solution for accounts payabl
 
 Three labels are used everywhere in this repo:
 
-- "Ran locally": the code ran on this machine. The README says on what (Node, a browser, the open-source Power Fx interpreter, a local web server).
+- "Ran locally": the code ran on this machine. The README is planned to say on what (Node, a browser, the open-source Power Fx interpreter, a local web server). Today only the .NET CLI ran.
 - "Checked as text": a parser or a rule checker read the file. Nothing executed it.
 - "Written, not run yet": no local tool can run it.
 
@@ -214,7 +214,7 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 
 ## License and data
 
-All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. The component `package.json` (planned) is planned to have `"private": true` and `"license": "LicenseRef-Proprietary"`; pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
+All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. The component `package.json` (planned) is planned to have `"private": true` and `"license": "LicenseRef-Proprietary"`; pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output are planned to carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
 
 ## Disclaimer
 
