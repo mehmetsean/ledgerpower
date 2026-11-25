@@ -211,7 +211,7 @@ class Checker:
             self.add("connector-shape", "shared responses are not an object")
         for label, operation in operations(doc):
             found = operation.get("responses")
-            if not isinstance(found, dict) or not found:
+            if not any(not code.startswith("x-") for code in mapping(found)):
                 self.add("connector-shape", f"{label} has no responses object")
         for label, response in responses(doc):
             if not isinstance(response, dict):

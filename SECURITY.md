@@ -6,4 +6,4 @@ The repo holds no credentials and no real data. No test or workflow connects to 
 
 The API in `src/ledgerpower/api/` is for a run on one machine: it listens on 127.0.0.1, has one shared key and no TLS. The key text in the README is a placeholder, and the app refuses to start with it.
 
-The loopback server holds at most 16 connections at a time and closes any further one without an answer. It drops a connection that is silent for 10 seconds, and cuts off any connection after 15 seconds in total. A slow client can still hold all the places for that long. The access log leaves out the query string.
+The loopback server holds at most 16 connections at a time and closes any further one without an answer. It drops a connection that is silent for 10 seconds, and cuts off any connection after 15 seconds in total. A slow client can still hold all the places for that long, and can do so again by connecting again. The access log leaves out the query string.

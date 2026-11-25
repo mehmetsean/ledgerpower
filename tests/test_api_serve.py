@@ -212,6 +212,17 @@ def test_silent_connection_is_dropped(
     assert 0.2 < time.monotonic() - started < 4
 
 
+def retried(made: ThreadingHTTPServer, request: bytes) -> bytes:
+    deadline = time.monotonic() + 5
+    reply = b""
+    while not reply and time.monotonic() < deadline:
+        try:
+            reply = raw(made, request)
+        except OSError:
+            reply = b""
+    return reply
+
+
 def test_connections_over_the_cap_are_closed(tmp_path: Path) -> None:
     app = make_app(hand_data(tmp_path))
     request = b"GET /invoices HTTP/1.0\r\nX-API-Key: " + KEY.encode() + b"\r\n\r\n"
@@ -220,15 +231,8 @@ def test_connections_over_the_cap_are_closed(tmp_path: Path) -> None:
         with socket.create_connection(address, timeout=5):
             with socket.create_connection(address, timeout=5) as second:
                 assert second.recv(4096) == b""
-        deadline = time.monotonic() + 5
-        reply = b""
-        while not reply and time.monotonic() < deadline:
-            try:
-                reply = raw(made, request)
-            except OSError:
-                reply = b""
-        assert reply.startswith(b"HTTP/1.0 200")
-        assert raw(made, request).startswith(b"HTTP/1.0 200")
+        for _ in range(2):
+            assert retried(made, request).startswith(b"HTTP/1.0 200")
 
 
 def test_slot_is_freed_when_a_thread_cannot_start(

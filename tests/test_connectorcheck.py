@@ -333,6 +333,11 @@ DEFINITION_CASES: list[tuple[str, Edit, list[str]]] = [
         ["connector-shape"],
     ),
     (
+        "responses with extensions only",
+        lambda d: operation(d).update(responses={"x-a": 1}),
+        ["connector-shape"],
+    ),
+    (
         "responses that are a list",
         lambda d: operation(d).update(responses=[]),
         ["connector-shape"],
@@ -716,6 +721,16 @@ def test_byte_order_mark_is_accepted(tmp_path: Path) -> None:
 SIZE_RULE = "connector-size"
 FILE_RULE = "connector-file"
 
+LIMIT_CASES = [
+    (DEFINITION.read_bytes().rstrip().ljust(1_000_000), SIZE_RULE),
+    (b" " * (MAX_BYTES + 1), FILE_RULE),
+]
+
+
+@pytest.mark.parametrize(("body", "rule"), LIMIT_CASES, ids=["size", "read cap"])
+def test_limit_cases(tmp_path: Path, body: bytes, rule: str) -> None:
+    assert [f.rule for f in run(tmp_path, definition=body)] == [rule]
+
 
 def test_size_limit_edge(tmp_path: Path) -> None:
     body = DEFINITION.read_bytes().rstrip()
@@ -958,7 +973,7 @@ def test_every_rule_has_a_negative_fixture() -> None:
     covered = {rule for _, _, want in DEFINITION_CASES for rule in want}
     covered |= {rule for _, _, want in PROPERTY_CASES for rule, _ in want}
     covered |= {rule for _, rule in BAD_JSON_CASES}
-    covered |= {SIZE_RULE, FILE_RULE}
+    covered |= {rule for _, rule in LIMIT_CASES}
     assert used
     assert used == covered
 
