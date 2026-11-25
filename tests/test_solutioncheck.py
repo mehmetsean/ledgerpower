@@ -258,6 +258,13 @@ CASES = [
     pytest.param(
         INVOICE,
         "<MaxValue>21474836.47</MaxValue>",
+        "<MaxValue>lots</MaxValue>",
+        [(INVOICE, "money-limit")],
+        id="currency maximum is a word",
+    ),
+    pytest.param(
+        INVOICE,
+        "<MaxValue>21474836.47</MaxValue>",
         "",
         [(INVOICE, "money-limit")],
         id="currency maximum missing",
