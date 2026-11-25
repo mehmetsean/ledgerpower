@@ -8,7 +8,6 @@ from pathlib import Path
 import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
-from tools import seed_approvals
 from tools.seed_approvals import HEADER, Approval, build_approvals, main, write_csv
 
 from ledgerpower.money import MAX_CENTS
@@ -187,7 +186,7 @@ class Failing:
 def test_failed_write_leaves_no_file(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: BaseException
 ) -> None:
-    monkeypatch.setattr(seed_approvals.csv, "writer", lambda *a, **k: Failing(error))
+    monkeypatch.setattr(csv, "writer", lambda *a, **k: Failing(error))
     out = tmp_path / "a.csv"
     with pytest.raises((SynthError, KeyboardInterrupt)):
         write_csv([], out)

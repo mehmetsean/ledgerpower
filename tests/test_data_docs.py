@@ -20,7 +20,8 @@ def pyproject_pin() -> str:
     pins = data["project"]["optional-dependencies"]["data"]
     assert len(pins) == 1
     assert pins[0].startswith("synthbiz @ git+https://github.com/mehmetsean/synthbiz@")
-    return pins[0].rsplit("@", 1)[1]
+    commit: str = pins[0].rsplit("@", 1)[1]
+    return commit
 
 
 def test_the_pin_is_one_full_commit_in_every_file() -> None:

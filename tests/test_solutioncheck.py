@@ -413,7 +413,7 @@ def test_unreadable_file_is_refused(tmp_path: Path) -> None:
 
 def test_hostile_file_name_is_escaped(tmp_path: Path) -> None:
     root = copy_solution(tmp_path / "s")
-    name = "bad\x1b[31m‮name" + "x" * 200 + ".xml"
+    name = "bad\x1b[31m\u202ename" + "x" * 200 + ".xml"
     (root / "Roles" / name).write_text("<Role", encoding="utf-8")
     hits = [f for f in check_solution(root) if f.rule == "xml-parse"]
     assert len(hits) == 1
