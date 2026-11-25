@@ -2,23 +2,15 @@ import re
 from datetime import date
 from typing import Any
 
-KNOWN = {
-    "$ref",
-    "additionalProperties",
-    "description",
-    "enum",
-    "format",
-    "items",
-    "maximum",
-    "maxItems",
-    "minimum",
-    "minItems",
-    "pattern",
-    "properties",
-    "required",
-    "type",
-    "x-ms-summary",
+COMMON = {"description", "type", "x-ms-summary"}
+KEYS = {
+    "object": {"additionalProperties", "properties", "required"},
+    "array": {"items", "maxItems", "minItems"},
+    "string": {"enum", "format", "pattern"},
+    "integer": {"enum", "format", "maximum", "minimum"},
 }
+FORMATS = {"string": {"date"}, "integer": {"int32", "int64"}}
+PREFIX = "#/definitions/"
 TYPES: dict[str, type] = {
     "object": dict,
     "array": list,
@@ -28,14 +20,40 @@ TYPES: dict[str, type] = {
 INTEGER_RANGES = {"int32": 2**31 - 1, "int64": 2**63 - 1}
 
 
+def check_schema(spec: dict[str, Any], schema: dict[str, Any]) -> None:
+    if "$ref" in schema:
+        extra = sorted(set(schema) - {"$ref"})
+        if extra:
+            raise ValueError(f"keys beside $ref {extra}")
+        target = schema["$ref"]
+        name = target.removeprefix(PREFIX)
+        if not target.startswith(PREFIX) or name not in spec["definitions"]:
+            raise ValueError(f"unknown reference {target}")
+        return
+    kind = schema.get("type")
+    if kind not in KEYS:
+        raise ValueError(f"unsupported type {kind}")
+    unknown = sorted(set(schema) - COMMON - KEYS[kind])
+    if unknown:
+        raise ValueError(f"unsupported keys {unknown} for {kind}")
+    if "format" in schema and schema["format"] not in FORMATS[kind]:
+        raise ValueError(f"unsupported format {schema['format']} for {kind}")
+    if not isinstance(schema.get("additionalProperties", True), bool):
+        raise ValueError("additionalProperties must be true or false")
+    if kind == "array" and "items" not in schema:
+        raise ValueError("an array needs items")
+    for item in schema.get("properties", {}).values():
+        check_schema(spec, item)
+    if "items" in schema:
+        check_schema(spec, schema["items"])
+
+
 def errors(
     spec: dict[str, Any], schema: dict[str, Any], value: object, where: str = "$"
 ) -> list[str]:
-    unknown = set(schema) - KNOWN
-    if unknown:
-        raise ValueError(f"unsupported schema keys {sorted(unknown)}")
+    check_schema(spec, schema)
     if "$ref" in schema:
-        name = schema["$ref"].removeprefix("#/definitions/")
+        name = schema["$ref"].removeprefix(PREFIX)
         return errors(spec, spec["definitions"][name], value, where)
     kind = schema["type"]
     if not isinstance(value, TYPES[kind]) or isinstance(value, bool):

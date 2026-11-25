@@ -26,6 +26,11 @@ def test_payment_matches_an_invoice_id_in_another_case(tmp_path: Path) -> None:
     assert store.invoices[0].status == "paid"
 
 
+def test_payment_for_an_unknown_invoice_changes_nothing(tmp_path: Path) -> None:
+    store = load_store(write_data(tmp_path, VENDOR, INVOICE, "I-9,2025-02-01,1\n"))
+    assert [(i.invoice_id, i.status) for i in store.invoices] == [("I-1", "open")]
+
+
 def test_largest_terms_are_accepted(tmp_path: Path) -> None:
     vendors = "V-1,A,B,9999\n"
     store = load_store(write_data(tmp_path, vendors, INVOICE, ""))
@@ -62,6 +67,18 @@ def test_earliest_payment_date_is_kept(tmp_path: Path) -> None:
             INVOICE,
             "",
             "vendor row 1: terms_days is not a whole number from 0 to 9999",
+        ),
+        (
+            VENDOR,
+            "I-1,V-9,n,2025-01-01,2025-01-31,1\n",
+            "",
+            "invoice row 1: vendor_id V-9 is not in vendors.csv",
+        ),
+        (
+            VENDOR,
+            "I-1,v-1,n,2025-01-01,2025-01-31,1\n",
+            "",
+            "invoice row 1: vendor_id v-1 is not in vendors.csv",
         ),
         (VENDOR, INVOICE + INVOICE, "", "invoice id I-1 repeats"),
         (VENDOR, INVOICE + "i" + INVOICE[1:], "", "invoice id i-1 repeats"),

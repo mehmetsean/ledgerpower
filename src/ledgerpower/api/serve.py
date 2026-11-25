@@ -65,7 +65,7 @@ def handler_for(app: ASGIApp) -> type[BaseHTTPRequestHandler]:
         def send_error(
             self, code: int, message: str | None = None, explain: str | None = None
         ) -> None:
-            body = error_body("bad_request", "the request is not valid")
+            body = error_body(400, "the request is not valid")
             asyncio.run(send_json(self.reply, code, body, "GET"))
 
         def version_string(self) -> str:

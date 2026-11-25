@@ -11,7 +11,15 @@ from hypothesis import strategies as st
 
 from ledgerpower.api.app import API_KEY_ENV, ASGIApp, ConfigError, create_app
 from ledgerpower.api.data import Store
-from tests.api_support import KEY, Reply, call, hand_data, make_app, run_app
+from tests.api_support import (
+    KEY,
+    Reply,
+    call,
+    hand_data,
+    make_app,
+    run_app,
+    write_data,
+)
 
 DENIED = {"error": {"code": "unauthorized", "message": "missing or wrong API key"}}
 PATHS = ["/invoices", "/invoices/I-1", "/vendors/V-1", "/aging", "/nothing"]
@@ -479,6 +487,27 @@ def test_key_length_edges_are_accepted(tmp_path: Path, key: str) -> None:
     app = make_app(hand_data(tmp_path), key)
     reply = call(app, "/vendors/V-1", headers=[(b"x-api-key", key.encode())])
     assert reply.status == 200
+
+
+def test_files_are_read_once_at_start(tmp_path: Path) -> None:
+    data = hand_data(tmp_path)
+    app = make_app(data)
+    paths = ["/invoices", "/invoices/I-2", "/vendors/V-1"]
+    before = [call(app, path).body for path in paths]
+    aging = call(app, "/aging", "as_of=2025-02-01").body
+    write_data(data, "V-1,Changed,Other,1\n", "", "I-2,2025-01-05,200\n")
+    assert call(make_app(data), "/invoices").json()["total"] == 0
+    assert [call(app, path).body for path in paths] == before
+    assert call(app, "/aging", "as_of=2025-02-01").body == aging
+    for name in ("vendors.csv", "ap_invoices.csv", "ap_payments.csv"):
+        (data / name).unlink()
+    assert [call(app, path).body for path in paths] == before
+
+
+def test_the_readme_placeholder_key_is_refused(tmp_path: Path) -> None:
+    message = "LEDGERPOWER_API_KEY is the placeholder from the README, set your own key"
+    with pytest.raises(ConfigError, match=f"^{re.escape(message)}$"):
+        make_app(hand_data(tmp_path), "choose-your-own-long-key")
 
 
 def test_lifespan_messages(hand: ASGIApp) -> None:

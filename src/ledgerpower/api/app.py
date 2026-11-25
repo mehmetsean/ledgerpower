@@ -22,6 +22,14 @@ ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 API_KEY_ENV = "LEDGERPOWER_API_KEY"
 KEY_HEADER = b"x-api-key"
 KEY_PATTERN = re.compile(r"[!-~]{16,128}")
+PLACEHOLDER_KEY = "choose-your-own-long-key"
+ERROR_CODES = {
+    400: "bad_request",
+    401: "unauthorized",
+    404: "not_found",
+    405: "method_not_allowed",
+    500: "internal_error",
+}
 MAX_QUERY_BYTES = 1000
 MAX_FIELDS = 10
 DEFAULT_PAGE_SIZE = 50
@@ -47,19 +55,18 @@ class ConfigError(Exception):
 
 
 class ApiError(Exception):
-    def __init__(self, status: int, code: str, message: str) -> None:
+    def __init__(self, status: int, message: str) -> None:
         super().__init__(message)
         self.status = status
-        self.code = code
         self.message = message
 
 
 def bad_request(message: str) -> ApiError:
-    return ApiError(400, "bad_request", message)
+    return ApiError(400, message)
 
 
 def not_found(message: str) -> ApiError:
-    return ApiError(404, "not_found", message)
+    return ApiError(404, message)
 
 
 def authorized(headers: Sequence[tuple[bytes, bytes]], digest: bytes) -> bool:
@@ -196,7 +203,7 @@ def find_route(path: str) -> tuple[str, str]:
 def answer(store: Store, path: str, method: str, raw: bytes) -> dict[str, object]:
     operation, key = find_route(path)
     if method != "GET":
-        raise ApiError(405, "method_not_allowed", "only GET is allowed")
+        raise ApiError(405, "only GET is allowed")
     query = parse_query(raw, QUERY_PARAMS[operation])
     if operation == "listInvoices":
         return list_invoices(store, query)
@@ -213,21 +220,21 @@ def answer(store: Store, path: str, method: str, raw: bytes) -> dict[str, object
     return vendor_body(vendor)
 
 
-def error_body(code: str, message: str) -> dict[str, object]:
-    return {"error": {"code": code, "message": message}}
+def error_body(status: int, message: str) -> dict[str, object]:
+    return {"error": {"code": ERROR_CODES[status], "message": message}}
 
 
 def handle(store: Store, digest: bytes, scope: Scope) -> tuple[int, dict[str, object]]:
     try:
         if not authorized(scope["headers"], digest):
-            raise ApiError(401, "unauthorized", "missing or wrong API key")
+            raise ApiError(401, "missing or wrong API key")
         body = answer(store, scope["path"], scope["method"], scope["query_string"])
         return 200, body
     except ApiError as error:
-        return error.status, error_body(error.code, error.message)
+        return error.status, error_body(error.status, error.message)
     except Exception:
         LOG.exception("request failed")
-        return 500, error_body("internal_error", "internal error")
+        return 500, error_body(500, "internal error")
 
 
 async def send_json(
@@ -261,6 +268,10 @@ def create_app(data_dir: Path) -> ASGIApp:
     if KEY_PATTERN.fullmatch(key) is None:
         raise ConfigError(
             f"{API_KEY_ENV} must be set to 16 to 128 visible ASCII characters"
+        )
+    if key == PLACEHOLDER_KEY:
+        raise ConfigError(
+            f"{API_KEY_ENV} is the placeholder from the README, set your own key"
         )
     digest = hashlib.sha256(key.encode("ascii")).digest()
     store = load_store(data_dir)

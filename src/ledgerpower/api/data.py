@@ -125,9 +125,12 @@ def load_store(data: Path) -> Store:
         if invoice_id.casefold() in seen:
             raise SynthError(f"invoice id {clean(invoice_id)} repeats")
         seen.add(invoice_id.casefold())
+        vendor_id = check_id(row["vendor_id"], f"{what} vendor_id")
+        if vendor_id not in vendors:
+            raise SynthError(f"{what} vendor_id {vendor_id} is not in vendors.csv")
         invoices[invoice_id] = Invoice(
             invoice_id,
-            check_id(row["vendor_id"], f"{what} vendor_id"),
+            vendor_id,
             row["invoice_number"],
             parse_date(row["invoice_date"], f"{what} invoice_date"),
             parse_date(row["due_date"], f"{what} due_date"),
