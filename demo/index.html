@@ -70,7 +70,7 @@ th[scope="row"] { text-align: left; font-weight: 400; }
 <main>
 <h1>Open invoices by age</h1>
 <p class="note">Synthetic data from synthbiz v0.3.0 (seed 42, 12 months, small size). No real company, vendor or person is shown.</p>
-<p class="note">The five age groups use the same edges as the AgingBuckets component: not yet due, 1 to 30, 31 to 60, 61 to 90 and over 90 days late. The totals on this page are computed by a Python version of that logic that is checked against the same case file. The built component is not mounted on this page. An invoice counts as open on a date when it is dated on or before that date and has any payment dated on or before it. A payment closes the invoice whatever its amount, so partial and repeated payments are not modeled.</p>
+<p class="note">The five age groups use the same edges as the AgingBuckets component: not yet due, 1 to 30, 31 to 60, 61 to 90 and over 90 days late. The totals on this page are computed by a Python version of that logic that is checked against the same case file. The built component is not mounted on this page. An invoice counts as open on a date when it is dated on or before that date and has no payment dated on or before it. A payment closes the invoice whatever its amount, so partial and repeated payments are not modeled.</p>
 <section>
 <h2>As of 2025-03-31</h2>
 <table>

@@ -33,7 +33,7 @@ ROOT_FILES = (
     "DATA.md",
 )
 GLOBS = ("*", "<")
-BUILD_OUTPUT = ("solution/bin/", "solution/obj/", "component/out/", "component/obj/")
+BUILD_OUTPUT = ("solution/bin", "solution/obj", "component/out", "component/obj")
 PLANNED = {"spec.md"}
 
 

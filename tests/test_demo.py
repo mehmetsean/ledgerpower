@@ -329,7 +329,13 @@ def test_partial_and_repeated_payments_close_an_invoice(tmp_path: Path) -> None:
 
 def test_page_says_that_partial_payments_are_not_modeled(synth_dir: Path) -> None:
     page = build_page(synth_dir)
-    assert "A payment closes the invoice whatever its amount" in page
+    rule = (
+        "An invoice counts as open on a date when it is dated on or before that date "
+        "and has no payment dated on or before it. "
+        "A payment closes the invoice whatever its amount"
+    )
+    assert rule in page
+    assert "has any payment" not in page
     assert "partial and repeated payments are not modeled" in page
 
 

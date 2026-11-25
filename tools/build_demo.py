@@ -175,7 +175,7 @@ def build_page(data: Path) -> str:
         "The totals on this page are computed by a Python version of that logic that "
         "is checked against the same case file. The built component is not mounted "
         "on this page. An invoice counts as open on a date when it is dated on or "
-        "before that date and has any payment dated on or before it. A payment closes the invoice "
+        "before that date and has no payment dated on or before it. A payment closes the invoice "
         "whatever its amount, so partial and repeated payments are not modeled.</p>\n"
         + "\n".join(parts)
         + f'\n<p class="note">{html.escape(DISCLAIMER)}</p>\n'
