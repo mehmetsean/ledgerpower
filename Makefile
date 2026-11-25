@@ -2,6 +2,7 @@ PY := $(shell cat .python-version)
 VENV ?= .venv
 PAC_VERSION := 2.16.1
 PAC_SIGNER := 9A1B131BEE0605433056A4EA3815478A8E177961A968C6C0027C1093D1FEB630
+SYNTHBIZ := git+https://github.com/mehmetsean/synthbiz@5ce1ee1e0b555e52c168f271303bb99308a3eaa7
 NUGET_DIR := $(or $(NUGET_PACKAGES),$(HOME)/.nuget/packages)
 DASHRE := \xe2(\x80[\x90-\x95\xaa-\xae]|\x88\x92|\x81[\xa6-\xa9])
 
@@ -17,6 +18,7 @@ setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
 	uv pip install --python $(VENV)/bin/python --require-hashes -r requirements-dev.txt
 	uv pip install --python $(VENV)/bin/python --no-deps --no-build-isolation -e .
+	uv pip install --python $(VENV)/bin/python --no-deps "synthbiz @ $(SYNTHBIZ)"
 	$(MAKE) tools
 	$(MAKE) node-setup
 

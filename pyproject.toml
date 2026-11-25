@@ -13,6 +13,9 @@ license-files = ["LICENSE"]
 dependencies = []
 
 [project.optional-dependencies]
+data = [
+    "synthbiz @ git+https://github.com/mehmetsean/synthbiz@5ce1ee1e0b555e52c168f271303bb99308a3eaa7",
+]
 dev = [
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
@@ -21,6 +24,9 @@ dev = [
     "ruff==0.17.6",
     "mypy==2.4.1",
 ]
+
+[tool.hatch.metadata]
+allow-direct-references = true
 
 [tool.hatch.version]
 path = "src/ledgerpower/__init__.py"
@@ -44,3 +50,7 @@ ignore = ["E501"]
 [tool.mypy]
 strict = true
 files = ["src", "tests", "tools"]
+
+[[tool.mypy.overrides]]
+module = "synthbiz.*"
+ignore_missing_imports = true
