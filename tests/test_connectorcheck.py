@@ -579,14 +579,29 @@ PROPERTY_CASES: list[tuple[str, Edit, list[tuple[str, str]]]] = [
             ["clearText is not false"],
         ),
         (
-            "required as text",
+            "required as the CLI writes it",
             lambda d: constraints(d).update(required="true"),
-            ["required is not true or false"],
+            [],
+        ),
+        (
+            "required as a boolean",
+            lambda d: constraints(d).update(required=True),
+            [],
+        ),
+        (
+            "required false as text",
+            lambda d: constraints(d).update(required="false"),
+            ["required is not true"],
+        ),
+        (
+            "required false",
+            lambda d: constraints(d).update(required=False),
+            ["required is not true"],
         ),
         (
             "required as a number",
             lambda d: constraints(d).update(required=1),
-            ["required is not true or false"],
+            ["required is not true"],
         ),
         (
             "no constraints",

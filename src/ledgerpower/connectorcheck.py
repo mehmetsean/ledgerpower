@@ -303,8 +303,9 @@ class Checker:
                 bad("constraints is not an object")
             if mapping(constraints).get("clearText", False) is not False:
                 bad("clearText is not false")
-            if not isinstance(mapping(constraints).get("required", False), bool):
-                bad("required is not true or false")
+            required = mapping(constraints).get("required", True)
+            if required is not True and required != "true":
+                bad("required is not true")
         color = root.get("iconBrandColor")
         if not isinstance(color, str) or COLOR_PATTERN.fullmatch(color) is None:
             bad("iconBrandColor is not a color like #007ee5")
