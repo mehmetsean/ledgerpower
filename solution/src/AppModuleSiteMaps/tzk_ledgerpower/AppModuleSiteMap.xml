@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppModuleSiteMap>
+  <SiteMap IntroducedVersion="1.0.0.0">
+    <Area Id="Area_Ledger" ShowGroups="true">
+      <Titles>
+        <Title LCID="1033" Title="Accounts payable" />
+      </Titles>
+      <Group Id="Group_Ledger">
+        <Titles>
+          <Title LCID="1033" Title="Ledger" />
+        </Titles>
+        <SubArea Id="SubArea_Invoices" Entity="tzk_invoice" DefaultDashboard="">
+          <Titles>
+            <Title LCID="1033" Title="Invoices" />
+          </Titles>
+        </SubArea>
+        <SubArea Id="SubArea_Vendors" Entity="tzk_vendor">
+          <Titles>
+            <Title LCID="1033" Title="Vendors" />
+          </Titles>
+        </SubArea>
+        <SubArea Id="SubArea_Approvals" Entity="tzk_approval">
+          <Titles>
+            <Title LCID="1033" Title="Approvals" />
+          </Titles>
+        </SubArea>
+      </Group>
+    </Area>
+  </SiteMap>
+</AppModuleSiteMap>

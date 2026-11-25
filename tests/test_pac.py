@@ -28,7 +28,7 @@ def test_only_the_exact_text_true_counts_as_ci(
 ) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: None)
     monkeypatch.setenv("CI", value)
-    with pytest.raises(pytest.skip.Exception):
+    with pytest.raises(pytest.skip.Exception, match=re.escape("dotnet is missing")):
         pac_support.require_dotnet()
 
 
@@ -36,12 +36,9 @@ def test_failed_command_error_is_cleaned_and_cut(tmp_path: Path) -> None:
     script = tmp_path / "fake"
     script.write_text("#!/bin/sh\nprintf '\\033[31m%0300d' 0\nexit 3\n")
     script.chmod(0o755)
-    with pytest.raises(pac.PacError) as info:
+    expected = "command failed with exit code 3: " + "0" * 80
+    with pytest.raises(pac.PacError, match=f"^{re.escape(expected)}$"):
         pac.run_command([str(script)], tmp_path, timeout=20)
-    message = str(info.value)
-    assert message.startswith("command failed with exit code 3: ")
-    assert "\x1b" not in message
-    assert len(message) < 160
 
 
 def test_slow_command_times_out(tmp_path: Path) -> None:

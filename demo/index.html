@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ledgerpower: open invoices by age (synthetic data)</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-text: #1a1d23;
+  --color-muted: #4a5160;
+  --color-border: #767e8c;
+  --color-bar: #0b5cad;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --radius: 0.5rem;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #12151b;
+    --color-surface: #1b1f27;
+    --color-text: #e8eaee;
+    --color-muted: #aab1bf;
+    --color-border: #7d8594;
+    --color-bar: #7db4f0;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+main { max-width: 52rem; margin: 0 auto; padding: var(--space-4); }
+h1 { font-size: 1.75rem; margin: var(--space-4) 0; }
+h2 { font-size: 1.25rem; margin: var(--space-5) 0 var(--space-2); }
+p, li { overflow-wrap: anywhere; }
+.note { color: var(--color-muted); }
+section {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; font-weight: 600; padding-bottom: var(--space-2); }
+th, td { padding: var(--space-2); border-top: 1px solid var(--color-border); }
+th[scope="row"] { text-align: left; font-weight: 400; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.bar {
+  display: block;
+  height: 0.5rem;
+  margin-top: 0.25rem;
+  margin-left: auto;
+  background: var(--color-bar);
+  border-radius: 0.25rem;
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Open invoices by age</h1>
+<p class="note">Synthetic data from synthbiz v0.3.0 (seed 42, 12 months, small size). No real company, vendor or person is shown.</p>
+<p class="note">The five age groups use the same edges as the AgingBuckets component: not yet due, 1 to 30, 31 to 60, 61 to 90 and over 90 days late. The totals on this page are computed by a Python version of that logic that is checked against the same case file. The built component is not mounted on this page. An invoice counts as open on a date when it is dated on or before that date and has no payment dated on or before it. A payment closes the invoice whatever its amount, so partial and repeated payments are not modeled.</p>
+<section>
+<h2>As of 2025-03-31</h2>
+<table>
+<caption>26 open invoices by age</caption>
+<thead><tr><th scope="col">Age</th><th scope="col" class="num">Invoices</th><th scope="col" class="num">Total (USD, synthetic)</th></tr></thead>
+<tbody>
+<tr><th scope="row">Not yet due</th><td class="num">25</td><td class="num">83,843.41<span class="bar" style="width:100%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">1 to 30 days late</th><td class="num">1</td><td class="num">4,147.75<span class="bar" style="width:4%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">31 to 60 days late</th><td class="num">0</td><td class="num">0.00<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">61 to 90 days late</th><td class="num">0</td><td class="num">0.00<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">Over 90 days late</th><td class="num">0</td><td class="num">0.00<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>As of 2025-06-30</h2>
+<table>
+<caption>23 open invoices by age</caption>
+<thead><tr><th scope="col">Age</th><th scope="col" class="num">Invoices</th><th scope="col" class="num">Total (USD, synthetic)</th></tr></thead>
+<tbody>
+<tr><th scope="row">Not yet due</th><td class="num">20</td><td class="num">61,581.64<span class="bar" style="width:100%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">1 to 30 days late</th><td class="num">1</td><td class="num">757.76<span class="bar" style="width:1%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">31 to 60 days late</th><td class="num">1</td><td class="num">3,866.07<span class="bar" style="width:6%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">61 to 90 days late</th><td class="num">0</td><td class="num">0.00<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">Over 90 days late</th><td class="num">1</td><td class="num">4,147.75<span class="bar" style="width:6%" aria-hidden="true"></span></td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>As of 2025-09-30</h2>
+<table>
+<caption>31 open invoices by age</caption>
+<thead><tr><th scope="col">Age</th><th scope="col" class="num">Invoices</th><th scope="col" class="num">Total (USD, synthetic)</th></tr></thead>
+<tbody>
+<tr><th scope="row">Not yet due</th><td class="num">26</td><td class="num">63,861.18<span class="bar" style="width:100%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">1 to 30 days late</th><td class="num">0</td><td class="num">0.00<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">31 to 60 days late</th><td class="num">1</td><td class="num">4,284.76<span class="bar" style="width:6%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">61 to 90 days late</th><td class="num">1</td><td class="num">324.92<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">Over 90 days late</th><td class="num">3</td><td class="num">8,771.58<span class="bar" style="width:13%" aria-hidden="true"></span></td></tr>
+</tbody>
+</table>
+</section>
+<section>
+<h2>As of 2025-12-31</h2>
+<table>
+<caption>33 open invoices by age</caption>
+<thead><tr><th scope="col">Age</th><th scope="col" class="num">Invoices</th><th scope="col" class="num">Total (USD, synthetic)</th></tr></thead>
+<tbody>
+<tr><th scope="row">Not yet due</th><td class="num">25</td><td class="num">62,642.04<span class="bar" style="width:100%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">1 to 30 days late</th><td class="num">0</td><td class="num">0.00<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">31 to 60 days late</th><td class="num">0</td><td class="num">0.00<span class="bar" style="width:0%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">61 to 90 days late</th><td class="num">3</td><td class="num">14,443.00<span class="bar" style="width:23%" aria-hidden="true"></span></td></tr>
+<tr><th scope="row">Over 90 days late</th><td class="num">5</td><td class="num">13,381.26<span class="bar" style="width:21%" aria-hidden="true"></span></td></tr>
+</tbody>
+</table>
+</section>
+<p class="note">Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance.</p>
+<p class="note">All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan</p>
+</main>
+</body>
+</html>

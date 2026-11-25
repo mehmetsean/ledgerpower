@@ -1,3 +1,4 @@
+import ast
 import re
 from pathlib import Path
 
@@ -9,6 +10,7 @@ DOCS = [
     ROOT / "docs" / "local-limits.md",
     ROOT / "docs" / "spec.md",
     ROOT / "THIRD_PARTY_NOTICES.md",
+    ROOT / "DATA.md",
     *sorted((ROOT / "docs" / "adr").glob("*.md")),
 ]
 PATH_PREFIXES = (
@@ -17,6 +19,8 @@ PATH_PREFIXES = (
     "src/",
     "solution/",
     "component/",
+    "tools/",
+    "demo/",
     ".config/",
     ".github/",
 )
@@ -26,8 +30,10 @@ ROOT_FILES = (
     "NuGet.config",
     "requirements-dev.txt",
     "THIRD_PARTY_NOTICES.md",
+    "DATA.md",
 )
 GLOBS = ("*", "<")
+BUILD_OUTPUT = ("solution/bin", "solution/obj", "component/out", "component/obj")
 PLANNED = {"spec.md"}
 
 
@@ -62,7 +68,7 @@ def test_every_named_path_exists() -> None:
         if doc.name in PLANNED:
             continue
         for token in re.findall(r"`([^`\s]+)`", read(doc)):
-            if any(c in token for c in GLOBS):
+            if any(c in token for c in GLOBS) or token.startswith(BUILD_OUTPUT):
                 continue
             if token.startswith(PATH_PREFIXES) or token in ROOT_FILES:
                 found += 1
@@ -92,10 +98,12 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
         "types",
         "dashes",
         "test",
+        "solution",
         "node-lint",
         "node-types",
         "node-test",
         "node-build",
+        "pack",
     ]
     assert set(steps) <= make_targets()
 
@@ -116,5 +124,25 @@ def test_check_target_runs_every_ci_step() -> None:
     line = re.search(r"(?m)^check:(.*)$", text)
     assert line is not None
     wanted = {"lint", "types", "dashes", "test", "node-lint", "node-types"}
-    wanted |= {"node-test", "node-build"}
+    wanted |= {"node-test", "node-build", "solution", "pack"}
     assert wanted == set(line.group(1).split())
+
+
+def test_spec_rule_names_are_the_checker_rule_names() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"Its rule names are (.*?)\. It reads", spec)
+    assert line is not None
+    named = set(re.findall(r"`([a-z-]+)`", line.group(1)))
+    tree = ast.parse(read(ROOT / "src" / "ledgerpower" / "solutioncheck.py"))
+    used = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or len(node.args) < 2:
+            continue
+        func = node.func
+        is_add = isinstance(func, ast.Attribute) and func.attr == "add"
+        is_finding = isinstance(func, ast.Name) and func.id == "Finding"
+        rule = node.args[1]
+        if (is_add or is_finding) and isinstance(rule, ast.Constant):
+            used.add(rule.value)
+    assert len(named) == 22
+    assert named == used

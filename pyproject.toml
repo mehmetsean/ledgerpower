@@ -13,6 +13,9 @@ license-files = ["LICENSE"]
 dependencies = []
 
 [project.optional-dependencies]
+data = [
+    "synthbiz @ git+https://github.com/mehmetsean/synthbiz@5ce1ee1e0b555e52c168f271303bb99308a3eaa7",
+]
 dev = [
     "pytest==9.2.0",
     "pytest-cov==7.1.0",
@@ -22,6 +25,9 @@ dev = [
     "mypy==2.4.1",
 ]
 
+[tool.hatch.metadata]
+allow-direct-references = true
+
 [tool.hatch.version]
 path = "src/ledgerpower/__init__.py"
 
@@ -30,7 +36,7 @@ packages = ["src/ledgerpower"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-n 2 --dist loadgroup --cov=ledgerpower --cov-branch --cov-fail-under=90 --cov-report=term-missing"
+addopts = "-n 2 --dist loadgroup --cov=ledgerpower --cov=tools --cov-branch --cov-fail-under=90 --cov-report=term-missing"
 
 [tool.ruff]
 line-length = 88
@@ -43,4 +49,11 @@ ignore = ["E501"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests"]
+files = ["src", "tests", "tools"]
+
+[[tool.mypy.overrides]]
+module = "synthbiz.*"
+ignore_missing_imports = true
+
+[tool.coverage.report]
+exclude_also = ["if __name__ == .__main__.:"]

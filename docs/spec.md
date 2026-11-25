@@ -1,6 +1,6 @@
 # ledgerpower spec (v0.1)
 
-Status: v0.1 is in progress. Built: the repository scaffold, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, and docs/local-limits.md. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
+Status: v0.1 is in progress. Built: the repository scaffold, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, docs/local-limits.md, the `AgingBuckets` code component, the Dataverse tables, relationships and roles with the script that writes them, a minimal model-driven app with an invoice view that binds the component, the solution file checker, the packed zip check, the seeded approvals tool, a Python version of the age buckets, and a first demo page that uses a Python port of the bucket logic, not the mounted component bundle. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
 
 ## Problem
 
@@ -10,7 +10,7 @@ ledgerpower is planned to be a small Power Platform solution for accounts payabl
 
 Three labels are used everywhere in this repo:
 
-- "Ran locally": the code ran on this machine. The README is planned to say on what (Node, a browser, the open-source Power Fx interpreter, a local web server). Today the .NET CLI and the component tests (Node, jsdom) ran.
+- "Ran locally": the code ran on this machine. The README is planned to say on what (Node, a browser, the open-source Power Fx interpreter, a local web server). Today the .NET CLI, the component tests (Node, jsdom) and the Python checkers and tools ran.
 - "Checked as text": a parser or a rule checker read the file. Nothing executed it.
 - "Written, not run yet": no local tool can run it.
 
@@ -52,7 +52,7 @@ A canvas or model-driven app that hosts the component, a plug-in, a webhook trig
 
 ## Data
 
-Synthetic data only, from synthbiz (tag `v0.3.0`; the hash is planned to go into DATA.md and pyproject). Generate command:
+Synthetic data only, from synthbiz (tag `v0.3.0`; the commit is the same in DATA.md, pyproject.toml and the Makefile). Generate command:
 
 ```
 synthbiz generate --seed 42 --months 12 --size small --anomaly-rate 0.02 --out data/csv
@@ -65,9 +65,9 @@ Tables used, with column names as in synthbiz `schema.py`:
 - `ap_payments`: payment_id, invoice_id, payment_date, amount_cents (to decide which invoices are open on a given day)
 - `labels.csv`: read the anomaly types at the pinned tag before using any of them in a test. Do not assume a type exists.
 
-No synthbiz change is asked for. The approval decisions table is not in synthbiz, so a seeded generator in this repo (`tools/seed_approvals.py`, planned) is planned to write it, with a label column, and DATA.md (planned) is planned to say so.
+No synthbiz change is asked for. The approval decisions table is not in synthbiz, so a seeded generator in this repo (`tools/seed_approvals.py`) writes it, with a label column, and DATA.md says so. At the pinned tag the anomaly type `missing_approval` is written for journal lines only (the check command is in DATA.md), so the `Missing` decision of an invoice comes from an empty `approved_by` or from a label row for that invoice, and the tests cover it on hand-made rows.
 
-Mapping: synthbiz keeps money as integer cents. Dataverse gets a Currency column (`tzk_amount`, precision 2) and the integer `tzk_amountcents` is kept beside it, so tests can show that the conversion loses nothing. Publisher prefix `tzk`, publisher unique name `Tuzunko`, solution unique name `ledgerpower`.
+Mapping: synthbiz keeps money as integer cents. Dataverse gets a Currency column (`tzk_amount`, precision 2) and the integer `tzk_amountcents` is kept beside it, so tests show that the conversion loses nothing (`tests/test_money.py`). Publisher prefix `tzk`, publisher unique name `Tuzunko`, solution unique name `ledgerpower`.
 
 ## Design and trade-offs
 
@@ -103,7 +103,9 @@ Choices (the design is planned and not built unless marked built):
 | Component logic and rendering | Ran locally (Node, jsdom) | Unit, property and accessibility tests |
 | Component manifest | Ran locally (`pcf-scripts build` validates it) | The build fails on a bad manifest |
 | Component inside a model-driven or canvas app, real dataset paging and sorting | Never run | Proof step and screenshots |
-| Planned: Table, column, relationship and role files | Checked as text | Local validator (rules below). No Dataverse reads them |
+| Table, column, relationship and role files | Checked as text | `make solution`: the script that writes them in check mode and the local validator (rules below). No Dataverse reads them |
+| Model-driven app, site map, invoice view and the component binding | Checked as text | `tests/test_app_files.py` ties them to the table files and the component manifest. The element that binds the component to the view is our reading of the format and no tool read it |
+| Packed zip with tables, roles, app and component | Ran locally (`dotnet build`, then `make pack` checks the zip) | `src/ledgerpower/zipcheck.py` compares the zip with the source folders |
 | Role enforcement, row ownership, sharing | Never run | Proof step with two users, if the trial allows two |
 | Planned: Swagger 2.0 definition | Checked as text; API ran locally | Spectral lint, own connector rules, contract tests on localhost |
 | Connector created in an environment, connection, a real call | Never run | Proof step; needs a reachable host (see Honest limits) |
@@ -115,7 +117,7 @@ Choices (the design is planned and not built unless marked built):
 
 docs/local-limits.md holds this table plus the result for every CLI command tried.
 
-## Modules and typed public APIs (the TypeScript part is built, the rest is planned)
+## Modules and typed public APIs (built: the TypeScript part, `solutioncheck.py`, `zipcheck.py`, `aging.py`, `money.py` and `synthmap.py`; the rest is planned)
 
 TypeScript (`component/AgingBuckets/`, `strict` on, no `any`):
 
@@ -126,7 +128,12 @@ TypeScript (`component/AgingBuckets/`, `strict` on, no `any`):
 Python (`src/ledgerpower/`, `mypy --strict`):
 
 - `api/app.py`: `def create_app(data_dir: Path) -> ASGIApp`. Routes: `GET /invoices` (filters: status, min_amount_cents, vendor_id, page), `GET /invoices/{invoice_id}`, `GET /vendors/{vendor_id}`, `GET /aging?as_of=`. API key in a header, read from the environment.
-- `solutioncheck.py`: `@dataclass(frozen=True) class Finding(file: str, rule: str, message: str)`; `def check_solution(root: Path) -> list[Finding]`.
+- `solutioncheck.py` (built): `@dataclass(frozen=True) class Finding(file: str, rule: str, message: str)`; `def check_solution(root: Path) -> list[Finding]`.
+- `zipcheck.py` (built): `def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]`.
+- `aging.py` (built): `def build_buckets(rows: Iterable[tuple[date, int]], as_of: date) -> list[Bucket]`, with `bucket_for` and `days_past_due`. A Python version of `aging.ts` that `tests/aging-cases.json` and hypothesis tests check.
+- `money.py` (built): `def cents_to_amount(cents: int) -> Decimal` and `def amount_to_cents(amount: Decimal) -> int`.
+- `synthmap.py` (built): `def read_rows(path: Path, columns: Sequence[str]) -> list[dict[str, str]]` and `def placeholder_user(role: str) -> str`.
+- `tools/` (built, not part of the package): `gen_entities.py` writes the table, relationship and role files, `seed_approvals.py` writes the approvals file and `build_demo.py` writes the demo page.
 - `connectorcheck.py`: `def check_connector(definition: Path, properties: Path) -> list[Finding]`.
 - `flowcheck.py`: `def check_flow(path: Path, solution_root: Path) -> list[Finding]`; `def to_mermaid(path: Path) -> str`.
 - `flowsim.py`: `def evaluate(expression: str, scope: Mapping[str, object]) -> object`; `def run(definition: Mapping[str, object], trigger_body: Mapping[str, object], action_results: Mapping[str, ActionResult]) -> RunTrace`.
@@ -136,10 +143,13 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 
 .NET (`powerfx/LedgerPower.Fx.Tests/`, nullable on): one xunit project that loads `formulas/*.fx.yaml` (name, formula, inputs, expected) and evaluates each case.
 
-## Local validator rules (first set; planned, not built)
+## Local validator rules (the table and role rules are built; the connector, flow and settings rules are planned)
 
-- Every schema name starts with `tzk_`, uses allowed characters and is unique. Every table has a primary name column. Every lookup points to a table in the solution. Every relationship has both ends.
-- No role has organization-wide delete. The clerk role cannot write `tzk_approval`. The approver role cannot create `tzk_invoice`. The reader role has read only. Every table in the solution appears in every role.
+- Every schema name starts with `tzk_`, uses allowed characters and is unique. Every table has a primary name column. Every column has one of the types the script writes (`primarykey`, `nvarchar`, `datetime`, `money`, `int`, `picklist`, `lookup`). No choice repeats an option value. Every lookup points to a table in the solution. Every relationship has both ends and restricts delete (`CascadeDelete` is `Restrict`).
+- No role has a delete privilege at any level. The last word of every role name is clerk, approver or reader. The clerk role cannot write `tzk_approval`. The approver role cannot create `tzk_invoice`. The reader role has read only. Every table in the solution appears in every role. No rule checks segregation of duties for write on `tzk_invoice`: the approver may change an invoice (see ADR 9).
+- The app module names only tables in the solution, and it maps exactly the role ids in the role files.
+- The checker is `ledgerpower.solutioncheck`, run by `make solution`. Its rule names are `file`, `xml-parse`, `xml-shape`, `root`, `name-prefix`, `name-unique`, `primary-name`, `lookup-target`, `relationship-ends`, `role-privilege`, `role-delete`, `role-approval-write`, `role-invoice-create`, `role-reader-write`, `role-table-missing`, `role-missing`, `role-kind`, `column-type`, `option-value`, `relationship-cascade`, `app-component` and `app-role`. It reads `Entities/*/Entity.xml`, `Other/Relationships.xml`, `Other/Relationships/*.xml`, `Roles/*.xml` and `AppModules/*/AppModule.xml`, and refuses a document type declaration. It does not read the site map or view files, and a missing app module is not a finding (`tests/test_app_files.py` checks that it exists).
+- A write for the clerk rule means any privilege on `tzk_approval` other than read. A relationship is listed in `Other/Relationships.xml` and defined in `Other/Relationships/<referenced table>.xml`, and the checker compares both lists.
 - Connector: `swagger` is "2.0", the file is under 1 MB, every operation has a unique `operationId`, a summary and a description, every parameter and property has `x-ms-summary`, header names are ASCII, the host is a placeholder, exactly one security definition.
 - Flow: every `runAfter` target exists, no cycle, every action is reachable, the approval action has a failure or timeout branch, every connection reference used exists in the solution, every environment variable read exists, no literal URL, id or email in the definition, every Dataverse column named exists in the table files.
 - Settings: every environment variable and connection reference in the solution appears once in the settings file, and nothing else does. Connection ids are empty in the repo.
@@ -148,14 +158,14 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 
 `buildBuckets`: one pass, O(n) time, O(1) extra memory for five buckets. `render`: O(b) nodes for b buckets. Validator: O(files plus references) with hash maps for names. Flow checker: O(actions plus edges) by topological sort. Simulator: O(actions) per run; the expression parser is one pass over the text. Mutation run: O(m times the validator) for m planted copies.
 
-## Tests (planned; only the round trip test is built)
+## Tests (built: the round trip, component, checker, zip, tools and demo tests; the rest is planned)
 
 At most 2 parallel workers: `vitest --maxWorkers 2` and `pytest -n 2` are built; `dotnet test -m:2` is planned. Coverage target 90 percent of lines for the TypeScript and Python code.
 
 - Component: bucket edges (0, 1, 30, 31, 60, 61, 90, 91 days, a due date in the future, a leap day); an empty dataset shows an empty state; totals equal an independent sum; lifecycle (`init`, `updateView` twice, `destroy` only clears the container, because the component adds no listeners); a dataset still loading renders nothing broken. axe run on the rendered markup in jsdom. An axe run on the demo page at desktop and phone widths is planned for the demo.
 - Property tests (fast-check): the sum of bucket totals equals the sum of inputs; every invoice lands in exactly one bucket; the result does not depend on row order; moving `asOf` one day later never moves an invoice to a younger bucket.
 - API: each route against real synthbiz output with row counts above zero; a missing key gives 401; a bad id gives 404; paging covers every row once. Contract: every response validates against the Swagger file. Property tests (hypothesis): any filter combination returns a subset of the unfiltered rows, and `/aging` totals equal the sum of open invoices on that day.
-- Validators: the shipped files give zero findings; one negative fixture per rule; the checkers never raise on random or cut-off XML and JSON (hypothesis), they return a finding.
+- Validators: the shipped files give zero findings; one negative fixture per rule; the checkers never raise on random or cut-off XML and JSON (hypothesis), they return a finding. Built for the solution checker (`tests/test_solutioncheck.py`), which also has a differential test of the role rules against a plain count and a never-raises test with random file modes. Planned for the connector, flow and settings checkers.
 - Flow simulator (labeled as a model): below the threshold no approval starts; at and above it one starts; approve, reject, timeout and a failed Dataverse step each end in the expected status and write one `tzk_approval` row; the entering user as approver is refused.
 - Power Fx: every case in `formulas/*.fx.yaml` passes on the interpreter. The same case file drives `aging.ts` and the API aging code, so three implementations must agree.
 - Round trip: pack then unpack equals the source after normalization. The test is built. It is skipped with a message on a laptop where dotnet is missing, and it fails when the environment variable CI is `true`. `make test` sets CI to `true`.
@@ -173,17 +183,17 @@ No speed claim is made about the service. docs/benchmark.md is planned to print 
 
 ## Demo
 
-`make demo` is planned to build `demo/index.html`: the built component mounted with the fake context and synthbiz rows for seed 42, an as-of date picker, the flow diagram (Mermaid text rendered to SVG at build time, no script loaded from outside), a status table with the three labels, and one page showing a simulated run for an invoice above the threshold (marked "simulated locally, not a flow run"). Design tokens are copied from the synthbiz demo `:root` block. The page works at 360 px width, by keyboard alone and with reduced motion, loads nothing from outside, and says "synthetic data". It passes the browser check script at desktop and phone sizes. At most two PNG screenshots under docs/screenshots/, taken and cleaned as the workspace rules say.
+A first page is built: `make demo` writes `demo/index.html`, open invoices by age on four dates from synthbiz data (seed 42), computed by `aging.py`, with no script and no outside request. `tests/test_demo.py` compares the committed page with a fresh run. The rest is planned: the page is planned to show the built component mounted with the fake context and synthbiz rows for seed 42, an as-of date picker, the flow diagram (Mermaid text rendered to SVG at build time, no script loaded from outside), a status table with the three labels, and one page showing a simulated run for an invoice above the threshold (marked "simulated locally, not a flow run"). The first page copies a subset of the design tokens from the synthbiz demo `:root` block (`site/style.css` at the pinned tag). The finished page is planned to work at 360 px width, by keyboard alone and with reduced motion, to load nothing from outside, to say "synthetic data", and to pass a browser check at desktop and phone widths. The first page was checked by hand once (see docs/local-limits.md). At most two PNG screenshots are planned under docs/screenshots/, taken and cleaned as the workspace rules say.
 
 ## CI
 
-One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `node-lint`, `node-types`, `node-test` and `node-build`, plus `node-version` as a first step. Planned: spectral and dotnet format in `lint`, `check` (validators), `pack` (builds the component, packs the zip, uploads it as an artifact) and `readme`. No job holds a Power Platform credential.
+One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `solution` (writes the table and role files in check mode and runs the checker), `node-lint`, `node-types`, `node-test`, `node-build` and `pack` (`dotnet build` of the solution project with the component, then a check of the zip), plus `node-version` as a first step. Planned: spectral and dotnet format in `lint`, the other validators, uploading the zip as an artifact, and `readme`. No job holds a Power Platform credential.
 
 ## ADR list (docs/adr/)
 
-ADRs 0001 and 0007 are written. The others are planned.
+ADRs 0001, 0007 and 0009 are written. The others are planned.
 
-0001 Solution layout: XML project from the CLI, YAML spike result. 0002 Plain DOM dataset component, not React. 0003 Hand-written Swagger 2.0 with contract tests. 0004 Flow checker and simulator as a labeled model. 0005 Power Fx on the open-source interpreter; Test Engine not used. 0006 Three toolchains behind one Makefile. 0007 CLI pinned as a local .NET tool. 0008 No canvas or model-driven app in v0.1. 0009 Currency column plus integer cents. 0010 Proof on a trial environment, torn down after.
+0001 Solution layout: XML project from the CLI, YAML spike result. 0002 Plain DOM dataset component, not React. 0003 Hand-written Swagger 2.0 with contract tests. 0004 Flow checker and simulator as a labeled model. 0005 Power Fx on the open-source interpreter; Test Engine not used. 0006 Three toolchains behind one Makefile. 0007 CLI pinned as a local .NET tool. 0008 No canvas app in v0.1, one minimal model-driven app. 0009 Dataverse tables, roles and the cents column. 0010 Proof on a trial environment, torn down after.
 
 ## Real-platform proof (planned, never run by tests, CI or build work)
 
@@ -203,8 +213,11 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 ## Honest limits
 
 - Nothing has been imported into Power Platform. A zip that packs can still fail on import; the documentation says so.
-- The round trip test runs only on the empty scaffold that `pac solution init` writes. No table, role, flow or component file has been through it.
-- The table, role and flow files are planned to be written by hand from the documented formats, not exported from an environment. Field names the service adds on export may be missing.
+- The round trip test runs on every file in `solution/src` (tables, relationships, roles, app module, site map and view). No flow file exists yet, and the component is added by the project file at build time, so it is not part of the round trip.
+- `pac solution pack` and `dotnet build` print that the app module and site map root components are "not defined in customizations". The zip holds the app files and `zipcheck.py` checks that they and the root components are present, but the cause of the warning is not known, so an import may drop the app.
+- A payment of any amount closes an invoice in the demo page; partial payments are not modeled.
+- The table, role, app and view files are written by a script or by hand from the documented formats and from the layout that `pac solution unpack` wrote on a round trip, not exported from an environment. Field names the service adds on export may be missing. The flow files are planned to be written the same way.
+- The element that binds the component to the invoice view was written from our reading of the format. No local tool reads it, so an import may refuse it or ignore it.
 - The flow simulator and the validators are planned to be our reading of the documentation. If the service differs, the tests are planned to still pass.
 - The open-source Power Fx interpreter is not the runtime of an app. Only pure formulas are planned to be tested.
 - The component is planned to be tested in jsdom and a plain browser page, not inside an app host. Real dataset paging, sorting, column metadata and theming are planned to stay untested.

@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<AppModule>
+  <AppModuleId>{dfa4f00c-3c7e-5d9b-ac99-829b3953033b}</AppModuleId>
+  <UniqueName>tzk_ledgerpower</UniqueName>
+  <IntroducedVersion>1.0.0.0</IntroducedVersion>
+  <IsDefault>0</IsDefault>
+  <statecode>0</statecode>
+  <statuscode>1</statuscode>
+  <AppModuleComponents>
+    <AppModuleComponent type="62" schemaName="tzk_ledgerpower" />
+    <AppModuleComponent type="1" schemaName="tzk_vendor" />
+    <AppModuleComponent type="1" schemaName="tzk_invoice" />
+    <AppModuleComponent type="1" schemaName="tzk_approval" />
+    <AppModuleComponent type="26" id="{f30a6faa-a780-5687-b383-b59ac72c732c}" />
+  </AppModuleComponents>
+  <AppModuleRoleMaps>
+    <Role id="{00c0faf7-f315-5281-b643-e277cc471c07}" />
+    <Role id="{3ccc255d-d9c5-5ae3-8674-5fdc8e84c050}" />
+    <Role id="{8d5ef5c1-f23a-5e50-a1c2-0c2edc073500}" />
+  </AppModuleRoleMaps>
+  <LocalizedNames>
+    <LocalizedName description="Ledgerpower" languagecode="1033" />
+  </LocalizedNames>
+  <Descriptions>
+    <Description description="Accounts payable example on synthetic data." languagecode="1033" />
+  </Descriptions>
+</AppModule>

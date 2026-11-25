@@ -2,6 +2,7 @@ PY := $(shell cat .python-version)
 VENV ?= .venv
 PAC_VERSION := 2.16.1
 PAC_SIGNER := 9A1B131BEE0605433056A4EA3815478A8E177961A968C6C0027C1093D1FEB630
+SYNTHBIZ := git+https://github.com/mehmetsean/synthbiz@5ce1ee1e0b555e52c168f271303bb99308a3eaa7
 NUGET_DIR := $(or $(NUGET_PACKAGES),$(HOME)/.nuget/packages)
 DASHRE := \xe2(\x80[\x90-\x95\xaa-\xae]|\x88\x92|\x81[\xa6-\xa9])
 
@@ -11,12 +12,13 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 
 NODE_DIR := component
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution pack demo node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
 	uv pip install --python $(VENV)/bin/python --require-hashes -r requirements-dev.txt
 	uv pip install --python $(VENV)/bin/python --no-deps --no-build-isolation -e .
+	uv pip install --python $(VENV)/bin/python --no-deps "synthbiz @ $(SYNTHBIZ)"
 	$(MAKE) tools
 	$(MAKE) node-setup
 
@@ -40,7 +42,7 @@ lint:
 	$(VENV)/bin/ruff check . && $(VENV)/bin/ruff format --check .
 
 types:
-	$(VENV)/bin/mypy --strict src tests
+	$(VENV)/bin/mypy --strict src tests tools
 
 dashes:
 	@! LC_ALL=C git grep -nIP --untracked '$(DASHRE)' -- .
@@ -49,6 +51,17 @@ dashes:
 
 test:
 	CI=true $(VENV)/bin/pytest
+
+solution:
+	$(VENV)/bin/python tools/gen_entities.py --check
+	$(VENV)/bin/python -m ledgerpower.solutioncheck solution/src
+
+demo:
+	$(VENV)/bin/python tools/build_demo.py
+
+pack:
+	cd solution && dotnet build
+	$(VENV)/bin/python -m ledgerpower.zipcheck solution/bin/Debug/ledgerpower.zip solution/src component/AgingBuckets/ControlManifest.Input.xml
 
 node-lint:
 	cd $(NODE_DIR) && npm run lint
@@ -64,4 +77,4 @@ node-build: node-telemetry
 	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
 	@echo bundle check ok
 
-check: lint types dashes test node-lint node-types node-test node-build
+check: lint types dashes test solution node-lint node-types node-test node-build pack

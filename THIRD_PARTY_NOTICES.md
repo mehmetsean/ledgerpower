@@ -39,6 +39,8 @@ At the time of writing the licenses named are MIT, Apache-2.0, ISC, BSD-2-Clause
 - caniuse-lite (a dependency of the build tools, license CC-BY-4.0): attribution is to the caniuse.com data authors. Its data is not in the bundle (the same grep checks the name).
 - Microsoft.PowerApps.MSBuild.Pcf 1.52.1 (pinned in `component/component.pcfproj`): never restored here, so only its `.nuspec` and `LICENSE.txt` were read from the nupkg on nuget.org. The license is the same Microsoft terms ("Microsoft Software License Terms, Microsoft PowerApps CLI"), which allow use to develop and test your applications. The `.nuspec` marks it a development dependency.
 
+synthbiz 0.3.0 (the author's own project, installed by `make setup` at commit 5ce1ee1e0b555e52c168f271303bb99308a3eaa7, used by the tests, `tools/seed_approvals.py` and `tools/build_demo.py`): all rights reserved by the same author, and its data is not stored in the repo except as totals on the demo page. See [DATA.md](DATA.md) for the check commands. The repo license does not cover the synthbiz code or its data.
+
 Microsoft tools, not redistributed (restored from NuGet when `make setup` runs):
 
 - Microsoft.PowerApps.CLI.Tool 2.16.1: Microsoft's own license terms, in the package file `LICENSE.md`. The package marks license acceptance as required (`requireLicenseAcceptance` in its `.nuspec`). Read the terms before you restore it.

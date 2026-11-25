@@ -88,7 +88,16 @@
         </Address>
       </Addresses>
     </Publisher>
-    <RootComponents />
+    <RootComponents>
+      <RootComponent type="1" schemaName="tzk_approval" behavior="0" />
+      <RootComponent type="1" schemaName="tzk_invoice" behavior="0" />
+      <RootComponent type="1" schemaName="tzk_vendor" behavior="0" />
+      <RootComponent type="20" id="{00c0faf7-f315-5281-b643-e277cc471c07}" behavior="0" />
+      <RootComponent type="20" id="{3ccc255d-d9c5-5ae3-8674-5fdc8e84c050}" behavior="0" />
+      <RootComponent type="20" id="{8d5ef5c1-f23a-5e50-a1c2-0c2edc073500}" behavior="0" />
+      <RootComponent type="62" schemaName="tzk_ledgerpower" behavior="0" />
+      <RootComponent type="80" id="{dfa4f00c-3c7e-5d9b-ac99-829b3953033b}" behavior="0" />
+    </RootComponents>
     <MissingDependencies />
   </SolutionManifest>
 </ImportExportXml>
