@@ -8,9 +8,8 @@ from datetime import date
 from pathlib import Path
 
 from ledgerpower.aging import Bucket, build_buckets
-from ledgerpower.money import MAX_CENTS
 from ledgerpower.pac import clean
-from ledgerpower.synthmap import SynthError, parse_date, read_rows
+from ledgerpower.synthmap import SynthError, parse_cents, parse_date, read_rows
 
 ROOT = Path(__file__).resolve().parent.parent
 SYNTH_TAG = "v0.3.0"
@@ -96,28 +95,25 @@ def format_cents(cents: int) -> str:
     return f"{sign}{whole:,}.{rest:02d}"
 
 
-def parse_cents(text: str, what: str) -> int:
-    if not text.isascii() or not text.isdigit() or len(text) > len(str(MAX_CENTS)):
-        raise SynthError(f"{what} is not a whole number of cents")
-    value = int(text)
-    if value > MAX_CENTS:
-        raise SynthError(f"{what} is larger than {MAX_CENTS}")
-    return value
-
-
 def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
     invoices = read_rows(
         data / "ap_invoices.csv",
         ("invoice_id", "invoice_date", "due_date", "amount_cents"),
     )
-    payments = read_rows(data / "ap_payments.csv", ("invoice_id", "payment_date"))
-    paid = {
-        p["invoice_id"]
-        for p in payments
-        if parse_date(p["payment_date"], "payment_date") <= as_of
-    }
+    payments = read_rows(
+        data / "ap_payments.csv", ("invoice_id", "payment_date", "amount_cents")
+    )
+    paid = set()
+    for number, payment in enumerate(payments, start=1):
+        if not payment["invoice_id"]:
+            raise SynthError(f"payment row {number}: invoice_id is empty")
+        parse_cents(payment["amount_cents"], "payment amount_cents")
+        if parse_date(payment["payment_date"], "payment_date") <= as_of:
+            paid.add(payment["invoice_id"])
     rows = []
-    for row in invoices:
+    for number, row in enumerate(invoices, start=1):
+        if not row["invoice_id"]:
+            raise SynthError(f"invoice row {number}: invoice_id is empty")
         if parse_date(row["invoice_date"], "invoice_date") > as_of:
             continue
         if row["invoice_id"] in paid:

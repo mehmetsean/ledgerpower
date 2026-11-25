@@ -1,5 +1,6 @@
 import os
 import re
+import string
 from datetime import date
 from pathlib import Path
 
@@ -8,7 +9,14 @@ from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
 from ledgerpower import synthmap
-from ledgerpower.synthmap import SynthError, parse_date, placeholder_user, read_rows
+from ledgerpower.synthmap import (
+    SynthError,
+    check_id,
+    parse_cents,
+    parse_date,
+    placeholder_user,
+    read_rows,
+)
 
 
 def write(tmp_path: Path, text: str | bytes, name: str = "a.csv") -> Path:
@@ -224,3 +232,35 @@ def test_dates_by_hand() -> None:
 def test_other_date_forms_are_refused(text: str) -> None:
     with pytest.raises(SynthError, match=f"^{re.escape('d is not a date')}$"):
         parse_date(text, "d")
+
+
+@given(st.text(max_size=14))
+def test_parse_cents_takes_only_ascii_digits_in_range(text: str) -> None:
+    good = text != "" and all(c in "0123456789" for c in text) and len(text) <= 10
+    if good and int(text) <= 2147483647:
+        assert parse_cents(text, "x") == int(text)
+    else:
+        message = (
+            "x is larger than 2147483647"
+            if good
+            else "x is not a whole number of cents"
+        )
+        with pytest.raises(SynthError, match=f"^{re.escape(message)}$"):
+            parse_cents(text, "x")
+
+
+@given(st.text(max_size=40))
+def test_check_id_agrees_with_a_plain_rule(text: str) -> None:
+    letters = string.ascii_letters + string.digits
+    good = (
+        0 < len(text) <= 32
+        and text[0] in letters
+        and all(c in letters + "_-" for c in text)
+    )
+    if good:
+        assert check_id(text, "id") == text
+    else:
+        shown = text.encode("unicode_escape").decode("ascii")[:80]
+        message = f"id {shown} is not a plain id"
+        with pytest.raises(SynthError, match=f"^{re.escape(message)}$"):
+            check_id(text, "id")

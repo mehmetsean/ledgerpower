@@ -166,6 +166,55 @@ def test_bad_roles() -> None:
     )
 
 
+@pytest.mark.parametrize(
+    "value",
+    [
+        "=1+1",
+        "+1",
+        "-1",
+        "@sum",
+        "_a",
+        "API 1",
+        "API-1,2",
+        "API\x001",
+        "API\n1",
+        "\u00e9-1",
+        "a" * 33,
+    ],
+)
+def test_unsafe_invoice_id_is_refused(value: str) -> None:
+    row = invoice(1)
+    row["invoice_id"] = value
+    shown = value.encode("unicode_escape").decode("ascii")[:80]
+    fails([row], f"invoice row 1: invoice_id {shown} is not a plain id")
+
+
+def test_longest_plain_id_is_kept() -> None:
+    row = invoice(1)
+    row["invoice_id"] = "a" * 32
+    assert build_approvals([row], [], 1)[0].invoice_id == "a" * 32
+
+
+def test_ids_that_differ_only_in_case_repeat() -> None:
+    second = invoice(1)
+    second["invoice_id"] = "api-000001"
+    fails([invoice(1), second], "invoice id api-000001 repeats")
+
+
+def test_label_matches_an_id_in_another_case() -> None:
+    labels = [label("ap_invoices", "api-000001", "missing_approval")]
+    assert build_approvals([invoice(1)], labels, 1)[0].decision == "Missing"
+
+
+def test_bad_approver_fails_even_when_the_invoice_is_marked_missing() -> None:
+    labels = [label("ap_invoices", "API-000001", "missing_approval")]
+    with pytest.raises(
+        SynthError,
+        match=f"^{re.escape('role id bad role is not a synthbiz role id')}$",
+    ):
+        build_approvals([invoice(1, approved="bad role")], labels, 1)
+
+
 def test_date_overflow() -> None:
     rows = [invoice(n, day="9999-12-31") for n in range(1, 30)]
     with pytest.raises(

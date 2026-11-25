@@ -1,6 +1,7 @@
 import tempfile
 import zipfile
 from pathlib import Path
+from typing import Any
 
 import pytest
 from hypothesis import given
@@ -160,25 +161,25 @@ def test_document_type_is_refused(tmp_path: Path) -> None:
 @pytest.mark.parametrize("codec", ["utf-16-le", "utf-16-be", "utf-32"])
 def test_utf16_without_a_mark_is_refused(tmp_path: Path, codec: str) -> None:
     text = '<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>'
-    path = make_zip(tmp_path / "a.zip", **{"solution.xml": text.encode(codec)})
+    parts: dict[str, Any] = {"solution.xml": text.encode(codec)}
+    path = make_zip(tmp_path / "a.zip", **parts)
     assert run(path) == ["entry solution.xml is not UTF-8 text"]
 
 
 def test_utf16_with_a_mark_says_not_utf8(tmp_path: Path) -> None:
     text = '<!DOCTYPE a [<!ENTITY x "y">]><a>&x;</a>'
-    path = make_zip(tmp_path / "a.zip", **{"solution.xml": text.encode("utf-16")})
+    parts: dict[str, Any] = {"solution.xml": text.encode("utf-16")}
+    path = make_zip(tmp_path / "a.zip", **parts)
     assert run(path) == ["entry solution.xml is not UTF-8 text"]
 
 
 def test_utf8_mark_in_an_entry_is_accepted(tmp_path: Path) -> None:
     mark = b"\xef\xbb\xbf"
-    path = make_zip(
-        tmp_path / "m.zip",
-        **{
-            "customizations.xml": mark + customizations().encode(),
-            "solution.xml": mark + solution().encode(),
-        },
-    )
+    parts: dict[str, Any] = {
+        "customizations.xml": mark + customizations().encode(),
+        "solution.xml": mark + solution().encode(),
+    }
+    path = make_zip(tmp_path / "m.zip", **parts)
     assert run(path) == []
 
 

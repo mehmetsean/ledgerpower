@@ -7,12 +7,14 @@ from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
 
+from ledgerpower.money import MAX_CENTS
 from ledgerpower.pac import clean
 
 MAX_CSV_BYTES = 50_000_000
 ROLE_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
 PLACEHOLDER_DOMAIN = "example.invalid"
 DATE_PATTERN = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}")
+ID_PATTERN = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,31}")
 
 
 class SynthError(Exception):
@@ -92,3 +94,18 @@ def parse_date(text: str, what: str) -> date:
         return date.fromisoformat(text)
     except ValueError:
         raise SynthError(f"{what} is not a date") from None
+
+
+def check_id(text: str, what: str) -> str:
+    if ID_PATTERN.fullmatch(text) is None:
+        raise SynthError(f"{what} {clean(text)} is not a plain id")
+    return text
+
+
+def parse_cents(text: str, what: str) -> int:
+    if not text.isascii() or not text.isdigit() or len(text) > len(str(MAX_CENTS)):
+        raise SynthError(f"{what} is not a whole number of cents")
+    value = int(text)
+    if value > MAX_CENTS:
+        raise SynthError(f"{what} is larger than {MAX_CENTS}")
+    return value
