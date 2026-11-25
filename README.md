@@ -44,7 +44,7 @@ After `make setup`, from the repo root. The key is any text of 16 to 128 visible
 4. In a second terminal, run the command of step 2 again.
 5. In that terminal, ask for the open invoices by age: `curl -H "X-API-Key: $LEDGERPOWER_API_KEY" "http://127.0.0.1:8000/aging?as_of=2025-06-30"`
 
-If port 8000 is taken, add `--port 0` to step 3 and use the address it prints. The server listens on 127.0.0.1 only and has no TLS. It holds a limited number of connections and cuts off slow ones (see [SECURITY.md](SECURITY.md)). A request that the server cannot parse gets 400, 414, 431 or 505 with the error shape and the code `bad_request`; these answers are not listed in the Swagger file. The access log shows the method, the path and the status, without the query string.
+If port 8000 is taken, add `--port 0` to step 3 and use the address it prints. The server listens on 127.0.0.1 only and has no TLS. It holds a limited number of connections and cuts off slow ones (see [SECURITY.md](SECURITY.md)). A request line that the server cannot parse, a line that is too long or more than 100 header lines gets 400, 414, 431 or 505 with the error shape and the code `bad_request`; these answers are not listed in the Swagger file. An empty request line is closed with no answer. The server does not use a request body; SECURITY.md gives the size it reads and drops. The access log shows the method, the path and the status, without the query string.
 
 ## Limits
 

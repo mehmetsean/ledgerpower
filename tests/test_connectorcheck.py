@@ -234,7 +234,9 @@ DEFINITION_CASES: list[tuple[str, Edit, list[str]]] = [
     ),
     (
         "shared parameter without x-ms-summary",
-        lambda d: d.update(parameters={"a": {"in": "query", "name": "a"}}),
+        lambda d: d.update(
+            parameters={"a": {"in": "query", "name": "a", "type": "string"}}
+        ),
         ["x-ms-summary"],
     ),
     (
@@ -496,7 +498,10 @@ DEFINITION_CASES: list[tuple[str, Edit, list[str]]] = [
         "property under additional properties in a shared response",
         lambda d: d.update(
             responses={
-                "r": {"schema": {"additionalProperties": {"properties": {"a": 1}}}}
+                "r": {
+                    "description": "d",
+                    "schema": {"additionalProperties": {"properties": {"a": 1}}},
+                }
             }
         ),
         ["x-ms-summary", "connector-shape"],
@@ -505,6 +510,182 @@ DEFINITION_CASES: list[tuple[str, Edit, list[str]]] = [
         "definition that is a word",
         lambda d: d["definitions"].update(x="y"),
         ["connector-shape"],
+    ),
+    (
+        "parameter with only a summary",
+        lambda d: operation(d)["parameters"].append({"x-ms-summary": "A"}),
+        ["parameter-shape", "parameter-shape"],
+    ),
+    (
+        "parameter with values of the wrong kind",
+        lambda d: operation(d)["parameters"].append(
+            {"in": 5, "name": 7, "type": [], "x-ms-summary": "A"}
+        ),
+        ["parameter-shape", "parameter-shape"],
+    ),
+    (
+        "parameter with a blank name",
+        lambda d: operation(d)["parameters"][0].update(name=" "),
+        ["parameter-shape"],
+    ),
+    (
+        "parameter in an unknown place",
+        lambda d: operation(d)["parameters"][0].update({"in": "cookie"}),
+        ["parameter-shape"],
+    ),
+    (
+        "parameter without a type",
+        lambda d: operation(d)["parameters"][0].pop("type"),
+        ["parameter-shape"],
+    ),
+    (
+        "parameter with a type that is a list",
+        lambda d: operation(d)["parameters"][0].update(type=["string"]),
+        ["parameter-shape"],
+    ),
+    (
+        "parameter with a schema type",
+        lambda d: operation(d)["parameters"][0].update(type="object"),
+        ["parameter-shape"],
+    ),
+    (
+        "body parameter without a schema",
+        lambda d: operation(d)["parameters"].append(
+            {"in": "body", "name": "b", "x-ms-summary": "B"}
+        ),
+        ["parameter-shape"],
+    ),
+    (
+        "body parameter needs no type",
+        lambda d: operation(d)["parameters"].append(
+            {"in": "body", "name": "b", "x-ms-summary": "B", "schema": {}}
+        ),
+        [],
+    ),
+    (
+        "path parameter removed",
+        lambda d: operation(d, "/invoices/{invoice_id}").pop("parameters"),
+        ["path-parameter"],
+    ),
+    (
+        "path parameter with another name",
+        lambda d: operation(d, "/invoices/{invoice_id}")["parameters"][0].update(
+            name="id"
+        ),
+        ["path-parameter", "path-parameter"],
+    ),
+    (
+        "path parameter not required",
+        lambda d: operation(d, "/invoices/{invoice_id}")["parameters"][0].update(
+            required=False
+        ),
+        ["path-parameter"],
+    ),
+    (
+        "path parameter for a path with no template",
+        lambda d: operation(d)["parameters"].append(
+            {
+                "in": "path",
+                "name": "x",
+                "required": True,
+                "type": "string",
+                "x-ms-summary": "X",
+            }
+        ),
+        ["path-parameter"],
+    ),
+    (
+        "path parameter at the path level",
+        lambda d: d["paths"]["/invoices/{invoice_id}"].update(
+            parameters=operation(d, "/invoices/{invoice_id}").pop("parameters")
+        ),
+        [],
+    ),
+    (
+        "path parameter through a reference",
+        lambda d: (
+            d.update(
+                parameters={
+                    "id": operation(d, "/invoices/{invoice_id}")["parameters"][0]
+                }
+            ),
+            operation(d, "/invoices/{invoice_id}").update(
+                parameters=[{"$ref": "#/parameters/id"}]
+            ),
+        ),
+        [],
+    ),
+    (
+        "empty template name",
+        lambda d: d["paths"].update({"/a/{}": {"get": BARE}}),
+        ["path-parameter"],
+    ),
+    (
+        "response key that is no status code",
+        lambda d: operation(d)["responses"].update(banana={}),
+        ["response-shape", "response-shape"],
+    ),
+    (
+        "response code out of range",
+        lambda d: operation(d)["responses"].update({"600": {"description": "d"}}),
+        ["response-shape"],
+    ),
+    (
+        "response code with a space",
+        lambda d: operation(d)["responses"].update({" 200": {"description": "d"}}),
+        ["response-shape"],
+    ),
+    (
+        "default response is fine",
+        lambda d: operation(d)["responses"].update(default={"description": "d"}),
+        [],
+    ),
+    (
+        "response without a description",
+        lambda d: answers(d).pop("description"),
+        ["response-shape"],
+    ),
+    (
+        "response with a number as description",
+        lambda d: answers(d).update(description=5),
+        ["response-shape"],
+    ),
+    (
+        "shared response without a description",
+        lambda d: d.update(responses={"r": {}}),
+        ["response-shape"],
+    ),
+    (
+        "required that is a word",
+        lambda d: d["definitions"]["Error"].update(required="x"),
+        ["schema-shape"],
+    ),
+    (
+        "required with a number in it",
+        lambda d: d["definitions"]["Error"].update(required=["error", 5]),
+        ["schema-shape"],
+    ),
+    (
+        "schema type that is a number",
+        lambda d: d["definitions"]["Error"].update(type=5),
+        ["schema-shape"],
+    ),
+    (
+        "schema type that is unknown",
+        lambda d: d["definitions"]["Error"].update(type="map"),
+        ["schema-shape"],
+    ),
+    (
+        "property type that is a list",
+        lambda d: d["definitions"]["Vendor"]["properties"]["category"].update(
+            type=["string", "null"]
+        ),
+        ["schema-shape"],
+    ),
+    (
+        "item type in a response schema",
+        lambda d: answers(d).update(schema={"type": "array", "items": {"type": 1}}),
+        ["schema-shape"],
     ),
 ]
 
@@ -842,6 +1023,10 @@ json_values = st.recursive(
                     "clearText",
                     "required",
                     "/a",
+                    "/a/{b}",
+                    "b",
+                    "200",
+                    "description",
                     "x",
                 ]
             ),
@@ -946,7 +1131,7 @@ def test_operation_rules_agree_with_a_plain_count(
         }
         item["responses"] = {"200": {"description": "d"}}
         item["parameters"] = [
-            {"in": "query", "name": f"q{i}"}
+            {"in": "query", "name": f"q{i}", "type": "string"}
             | ({} if value is None else {"x-ms-summary": value})
             for i, value in enumerate(row["parameters"])
         ]

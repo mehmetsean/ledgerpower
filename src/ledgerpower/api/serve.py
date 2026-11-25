@@ -25,6 +25,7 @@ DEFAULT_PORT = 8000
 SOCKET_SECONDS = 10
 REQUEST_SECONDS: float = 15
 MAX_CONNECTIONS = 16
+DRAIN_BYTES = 1_000_000
 
 
 def handler_for(app: ASGIApp) -> type[BaseHTTPRequestHandler]:
@@ -48,8 +49,21 @@ def handler_for(app: ASGIApp) -> type[BaseHTTPRequestHandler]:
                 super().handle()
 
         def finish(self) -> None:
-            self.deadline.cancel()
-            super().finish()
+            try:
+                super().finish()
+                self.drain()
+            finally:
+                self.deadline.cancel()
+
+        def drain(self) -> None:
+            left = DRAIN_BYTES
+            with contextlib.suppress(OSError):
+                self.connection.shutdown(socket.SHUT_WR)
+                while left > 0:
+                    part = self.connection.recv(min(left, 65536))
+                    if not part:
+                        break
+                    left -= len(part)
 
         def __getattr__(self, name: str) -> Callable[[], None]:
             if name.startswith("do_"):

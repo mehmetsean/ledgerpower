@@ -15,6 +15,11 @@ HEADER_NAME = re.compile(r"[!#$%&'*+.^_`|~0-9A-Za-z-]+")
 HEADER_VALUE = re.compile(r"[ -~]*")
 COLOR_PATTERN = re.compile(r"#[0-9a-fA-F]{6}")
 UNFILLED = "REPLACE_ME"
+LOCATIONS = ("query", "header", "path", "formData", "body")
+VALUE_TYPES = ("string", "number", "integer", "boolean", "array", "file")
+SCHEMA_TYPES = (*VALUE_TYPES, "object", "null")
+STATUS_CODE = re.compile(r"[1-5][0-9][0-9]")
+TEMPLATE_NAME = re.compile(r"\{([^{}]*)\}")
 
 
 class DuplicateKey(ValueError):
@@ -85,6 +90,7 @@ class Checker:
         self.check_security(doc)
         self.check_operations(doc)
         self.check_parameters(doc)
+        self.check_path_parameters(doc)
         self.check_responses(doc)
         self.check_schemas(doc)
 
@@ -200,11 +206,51 @@ class Checker:
             if "$ref" in parameter:
                 self.check_reference(doc, label, parameter, "parameters")
                 continue
+            name = clean(str(parameter.get("name")))
             if not filled(parameter.get("x-ms-summary")):
-                name = clean(str(parameter.get("name")))
                 self.add("x-ms-summary", f"{label} {name} has no x-ms-summary")
+            self.check_parameter_shape(f"{label} {name}", parameter)
             if parameter.get("in") == "header":
                 self.check_header(parameter.get("name"), parameter)
+
+    def check_parameter_shape(self, label: str, parameter: dict[str, Any]) -> None:
+        if not filled(parameter.get("name")):
+            self.add("parameter-shape", f"{label} has no text name")
+        where = parameter.get("in")
+        if where not in LOCATIONS:
+            self.add("parameter-shape", f"{label} has no valid in")
+        elif where == "body":
+            if "schema" not in parameter:
+                self.add("parameter-shape", f"{label} is a body with no schema")
+        elif parameter.get("type") not in VALUE_TYPES:
+            self.add("parameter-shape", f"{label} has no valid type")
+
+    def check_path_parameters(self, doc: dict[str, Any]) -> None:
+        for path, item in mapping(doc.get("paths")).items():
+            if path.startswith("x-") or not isinstance(item, dict):
+                continue
+            wanted = dict.fromkeys(TEMPLATE_NAME.findall(path))
+            for method in METHODS:
+                operation = item.get(method)
+                if not isinstance(operation, dict):
+                    continue
+                label = f"{method} {clean(path)}"
+                found: list[object] = []
+                for entry in path_parameters(doc, item, operation):
+                    found.append(entry.get("name"))
+                    if entry.get("required") is not True:
+                        name = clean(str(entry.get("name")))
+                        self.add("path-parameter", f"{label} {name} is not required")
+                names = {value for value in found if isinstance(value, str)}
+                for name in wanted:
+                    if name not in names:
+                        message = f"{label} has no path parameter {clean(name)}"
+                        self.add("path-parameter", message)
+                for value in found:
+                    if not isinstance(value, str) or value not in wanted:
+                        text = clean(str(value))
+                        message = f"{label} path parameter {text} is not in the path"
+                        self.add("path-parameter", message)
 
     def check_responses(self, doc: dict[str, Any]) -> None:
         if not isinstance(doc.get("responses", {}), dict):
@@ -213,6 +259,12 @@ class Checker:
             found = operation.get("responses")
             if not any(not code.startswith("x-") for code in mapping(found)):
                 self.add("connector-shape", f"{label} has no responses object")
+            for code in mapping(found):
+                if code.startswith("x-") or code == "default":
+                    continue
+                if STATUS_CODE.fullmatch(code) is None:
+                    text = clean(code)
+                    self.add("response-shape", f"{label} has the bad status {text}")
         for label, response in responses(doc):
             if not isinstance(response, dict):
                 self.add("connector-shape", f"{label} is not an object")
@@ -220,6 +272,8 @@ class Checker:
             if "$ref" in response:
                 self.check_reference(doc, label, response, "responses")
                 continue
+            if not filled(response.get("description")):
+                self.add("response-shape", f"{label} has no description")
             headers = response.get("headers", {})
             if not isinstance(headers, dict):
                 self.add("connector-shape", f"{label} has headers that are no object")
@@ -249,6 +303,13 @@ class Checker:
                 continue
             if "$ref" in schema:
                 self.check_reference(doc, label, schema, "definitions")
+            if "type" in schema and schema["type"] not in SCHEMA_TYPES:
+                self.add("schema-shape", f"{label} has no valid type")
+            required = schema.get("required", [])
+            if not isinstance(required, list) or not all(
+                isinstance(name, str) for name in required
+            ):
+                self.add("schema-shape", f"{label} has a required that is no text list")
             properties = schema.get("properties", {})
             if not isinstance(properties, dict):
                 self.add(
@@ -349,6 +410,20 @@ def parameters(doc: dict[str, Any]) -> Iterator[tuple[str, object]]:
     for label, operation in operations(doc):
         if "parameters" in operation:
             yield from listed(label, operation["parameters"])
+
+
+def path_parameters(
+    doc: dict[str, Any], item: dict[str, Any], operation: dict[str, Any]
+) -> Iterator[dict[str, Any]]:
+    shared = mapping(doc.get("parameters"))
+    for value in (item.get("parameters"), operation.get("parameters")):
+        for entry in value if isinstance(value, list) else []:
+            entry = mapping(entry)
+            target = entry.get("$ref")
+            if isinstance(target, str) and target.startswith("#/parameters/"):
+                entry = mapping(shared.get(target.removeprefix("#/parameters/")))
+            if entry.get("in") == "path":
+                yield entry
 
 
 def responses(doc: dict[str, Any]) -> Iterator[tuple[str, object]]:

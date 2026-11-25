@@ -24,6 +24,7 @@ from ledgerpower.api.app import (
 )
 from ledgerpower.api.serve import (
     DEFAULT_PORT,
+    DRAIN_BYTES,
     HOST,
     MAX_CONNECTIONS,
     REQUEST_SECONDS,
@@ -126,6 +127,20 @@ def test_statuses_over_a_socket(
         json.loads(body)
 
 
+@pytest.mark.parametrize("size", [1, 70_000, DRAIN_BYTES])
+def test_post_with_a_body_gets_405(server: ThreadingHTTPServer, size: int) -> None:
+    connection = http.client.HTTPConnection(HOST, server.server_port, timeout=10)
+    try:
+        connection.request(
+            "POST", "/invoices", body=b"a" * size, headers={"X-API-Key": KEY}
+        )
+        reply = connection.getresponse()
+        assert reply.status == 405
+        assert json.loads(reply.read())["error"]["code"] == "method_not_allowed"
+    finally:
+        connection.close()
+
+
 def raw(server: ThreadingHTTPServer, data: bytes) -> bytes:
     with socket.create_connection((HOST, server.server_port), timeout=5) as sock:
         sock.sendall(data)
@@ -145,6 +160,13 @@ def test_malformed_request_line_gets_the_json_error_shape(
     assert json.loads(body) == {
         "error": {"code": "bad_request", "message": "the request is not valid"}
     }
+
+
+@pytest.mark.parametrize("data", [b"", b"\r\n", b"\n", b" \r\n"])
+def test_empty_request_line_is_closed_without_an_answer(
+    server: ThreadingHTTPServer, data: bytes
+) -> None:
+    assert raw(server, data) == b""
 
 
 def too_long(start: bytes) -> bytes:
@@ -308,11 +330,14 @@ def test_access_log_has_the_path_without_the_query(
 
 def test_documented_server_limits_are_the_limits() -> None:
     assert (MAX_CONNECTIONS, REQUEST_SECONDS, SOCKET_SECONDS) == (16, 15, 10)
+    assert DRAIN_BYTES == 1_000_000
     for name in ("SECURITY.md", "docs/adr/0003-hand-written-swagger.md"):
         text = (ROOT / name).read_text(encoding="utf-8")
         assert f"at most {MAX_CONNECTIONS} connections" in text, name
         assert f"after {REQUEST_SECONDS} seconds" in text, name
         assert f"silent for {SOCKET_SECONDS} seconds" in text, name
+    security = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+    assert f"drops up to {DRAIN_BYTES} bytes" in security
 
 
 def readme_run_section() -> str:
@@ -344,6 +369,7 @@ def test_readme_commands_match_the_code(tmp_path: Path) -> None:
     assert call(app, url.path, url.query).status == 200
     for status in ("400", "414", "431", "505"):
         assert status in section
+    assert "An empty request line is closed with no answer" in section
 
 
 def test_handler_has_no_other_made_up_attributes(tmp_path: Path) -> None:
