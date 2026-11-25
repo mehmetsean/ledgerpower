@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Role id="{3ccc255d-d9c5-5ae3-8674-5fdc8e84c050}" name="Ledgerpower Approver">
+  <IsInherited>0</IsInherited>
+  <RolePrivileges>
+    <RolePrivilege name="prvReadtzk_vendor" level="Global" />
+    <RolePrivilege name="prvReadtzk_invoice" level="Global" />
+    <RolePrivilege name="prvWritetzk_invoice" level="Local" />
+    <RolePrivilege name="prvAppendtzk_invoice" level="Local" />
+    <RolePrivilege name="prvAppendTotzk_invoice" level="Local" />
+    <RolePrivilege name="prvReadtzk_approval" level="Global" />
+    <RolePrivilege name="prvCreatetzk_approval" level="Local" />
+    <RolePrivilege name="prvWritetzk_approval" level="Local" />
+    <RolePrivilege name="prvAppendtzk_approval" level="Local" />
+    <RolePrivilege name="prvAppendTotzk_approval" level="Local" />
+  </RolePrivileges>
+</Role>

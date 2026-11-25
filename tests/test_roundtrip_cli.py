@@ -19,7 +19,7 @@ def dotnet_ready() -> None:
     require_dotnet()
 
 
-def test_pack_writes_the_three_zip_entries(tmp_path: Path) -> None:
+def test_pack_writes_the_expected_zip_entries(tmp_path: Path) -> None:
     out = tmp_path / "s.zip"
     run_pac(
         [
@@ -36,22 +36,32 @@ def test_pack_writes_the_three_zip_entries(tmp_path: Path) -> None:
     )
     with zipfile.ZipFile(out) as archive:
         names = sorted(archive.namelist())
-    assert names == ["[Content_Types].xml", "customizations.xml", "solution.xml"]
+    assert names == [
+        "[Content_Types].xml",
+        "customizations.xml",
+        "solution.xml",
+    ]
 
 
 def test_round_trip_of_the_shipped_solution_has_no_differences(tmp_path: Path) -> None:
     assert round_trip(ROOT, SOURCE, tmp_path) == []
 
 
-def test_unpack_drops_the_empty_relationships_file(tmp_path: Path) -> None:
+def test_unpack_writes_every_source_file(tmp_path: Path) -> None:
     round_trip(ROOT, SOURCE, tmp_path)
     assert sorted(snapshot(tmp_path / "unpacked")) == [
+        "Entities/tzk_approval/Entity.xml",
+        "Entities/tzk_invoice/Entity.xml",
+        "Entities/tzk_vendor/Entity.xml",
         "Other/Customizations.xml",
+        "Other/Relationships.xml",
+        "Other/Relationships/tzk_invoice.xml",
+        "Other/Relationships/tzk_vendor.xml",
         "Other/Solution.xml",
+        "Roles/Ledgerpower Approver.xml",
+        "Roles/Ledgerpower Clerk.xml",
+        "Roles/Ledgerpower Reader.xml",
     ]
-    assert "Other/Relationships.xml" in {
-        p.relative_to(SOURCE).as_posix() for p in SOURCE.rglob("*.xml")
-    }
 
 
 def test_round_trip_sees_a_changed_source_file(tmp_path: Path) -> None:

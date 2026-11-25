@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Role id="{00c0faf7-f315-5281-b643-e277cc471c07}" name="Ledgerpower Clerk">
+  <IsInherited>0</IsInherited>
+  <RolePrivileges>
+    <RolePrivilege name="prvReadtzk_vendor" level="Global" />
+    <RolePrivilege name="prvCreatetzk_vendor" level="Local" />
+    <RolePrivilege name="prvWritetzk_vendor" level="Local" />
+    <RolePrivilege name="prvAppendtzk_vendor" level="Local" />
+    <RolePrivilege name="prvAppendTotzk_vendor" level="Local" />
+    <RolePrivilege name="prvReadtzk_invoice" level="Global" />
+    <RolePrivilege name="prvCreatetzk_invoice" level="Local" />
+    <RolePrivilege name="prvWritetzk_invoice" level="Local" />
+    <RolePrivilege name="prvAppendtzk_invoice" level="Local" />
+    <RolePrivilege name="prvAppendTotzk_invoice" level="Local" />
+    <RolePrivilege name="prvReadtzk_approval" level="Global" />
+  </RolePrivileges>
+</Role>

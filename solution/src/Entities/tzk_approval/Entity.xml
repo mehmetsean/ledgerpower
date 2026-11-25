@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Entity>
+  <Name LocalizedName="Approval" OriginalName="Approval">tzk_approval</Name>
+  <EntityInfo>
+    <entity Name="tzk_approval">
+      <LocalizedNames><LocalizedName description="Approval" languagecode="1033" /></LocalizedNames>
+      <LocalizedCollectionNames><LocalizedCollectionName description="Approvals" languagecode="1033" /></LocalizedCollectionNames>
+      <Descriptions><Description description="One approval decision for one invoice. Synthetic data only." languagecode="1033" /></Descriptions>
+      <EntitySetName>tzk_approvals</EntitySetName>
+      <OwnershipType>UserOwned</OwnershipType>
+      <attributes>
+        <attribute PhysicalName="tzk_approvalid"><Type>primarykey</Type><Name>tzk_approvalid</Name><LogicalName>tzk_approvalid</LogicalName><RequiredLevel>systemrequired</RequiredLevel><DisplayMask>PrimaryKey|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><displaynames><displayname description="Approval" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_name"><Type>nvarchar</Type><Name>tzk_name</Name><LogicalName>tzk_name</LogicalName><RequiredLevel>required</RequiredLevel><DisplayMask>PrimaryName|ValidForAdvancedFind|ValidForCreate|ValidForUpdate</DisplayMask><IsCustomField>1</IsCustomField><MaxLength>100</MaxLength><displaynames><displayname description="Approval number" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_invoice"><Type>lookup</Type><Name>tzk_invoice</Name><LogicalName>tzk_invoice</LogicalName><RequiredLevel>required</RequiredLevel><DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><LookupStyle>single</LookupStyle><displaynames><displayname description="Invoice" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_approver"><Type>nvarchar</Type><Name>tzk_approver</Name><LogicalName>tzk_approver</LogicalName><RequiredLevel>none</RequiredLevel><DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><MaxLength>100</MaxLength><displaynames><displayname description="Approver" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_decision"><Type>picklist</Type><Name>tzk_decision</Name><LogicalName>tzk_decision</LogicalName><RequiredLevel>required</RequiredLevel><DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><optionset Name="tzk_approval_decision"><OptionSetType>picklist</OptionSetType><IsGlobal>0</IsGlobal><displaynames><displayname description="Decision" languagecode="1033" /></displaynames><options><option value="512900000"><labels><label description="Approved" languagecode="1033" /></labels></option><option value="512900001"><labels><label description="Rejected" languagecode="1033" /></labels></option><option value="512900002"><labels><label description="TimedOut" languagecode="1033" /></labels></option><option value="512900003"><labels><label description="Missing" languagecode="1033" /></labels></option></options></optionset><displaynames><displayname description="Decision" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_decidedon"><Type>datetime</Type><Name>tzk_decidedon</Name><LogicalName>tzk_decidedon</LogicalName><RequiredLevel>none</RequiredLevel><DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><Format>date</Format><Behavior>3</Behavior><displaynames><displayname description="Decided on" languagecode="1033" /></displaynames></attribute>
+      </attributes>
+    </entity>
+  </EntityInfo>
+</Entity>

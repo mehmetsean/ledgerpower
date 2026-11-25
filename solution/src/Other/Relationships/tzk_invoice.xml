@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<EntityRelationships>
+  <EntityRelationship Name="tzk_invoice_tzk_approval">
+    <EntityRelationshipType>OneToMany</EntityRelationshipType>
+    <IsCustomizable>1</IsCustomizable>
+    <ReferencingEntityName>tzk_approval</ReferencingEntityName>
+    <ReferencedEntityName>tzk_invoice</ReferencedEntityName>
+    <ReferencingAttributeName>tzk_invoice</ReferencingAttributeName>
+    <ReferencedAttributeName>tzk_invoiceid</ReferencedAttributeName>
+    <CascadeDelete>Restrict</CascadeDelete>
+    <CascadeAssign>NoCascade</CascadeAssign>
+  </EntityRelationship>
+</EntityRelationships>

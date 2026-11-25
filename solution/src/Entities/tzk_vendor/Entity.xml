@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Entity>
+  <Name LocalizedName="Vendor" OriginalName="Vendor">tzk_vendor</Name>
+  <EntityInfo>
+    <entity Name="tzk_vendor">
+      <LocalizedNames><LocalizedName description="Vendor" languagecode="1033" /></LocalizedNames>
+      <LocalizedCollectionNames><LocalizedCollectionName description="Vendors" languagecode="1033" /></LocalizedCollectionNames>
+      <Descriptions><Description description="A supplier that sends invoices. Synthetic data only." languagecode="1033" /></Descriptions>
+      <EntitySetName>tzk_vendors</EntitySetName>
+      <OwnershipType>UserOwned</OwnershipType>
+      <attributes>
+        <attribute PhysicalName="tzk_vendorid"><Type>primarykey</Type><Name>tzk_vendorid</Name><LogicalName>tzk_vendorid</LogicalName><RequiredLevel>systemrequired</RequiredLevel><DisplayMask>PrimaryKey|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><displaynames><displayname description="Vendor" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_name"><Type>nvarchar</Type><Name>tzk_name</Name><LogicalName>tzk_name</LogicalName><RequiredLevel>required</RequiredLevel><DisplayMask>PrimaryName|ValidForAdvancedFind|ValidForCreate|ValidForUpdate</DisplayMask><IsCustomField>1</IsCustomField><MaxLength>100</MaxLength><displaynames><displayname description="Vendor name" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_vendorcode"><Type>nvarchar</Type><Name>tzk_vendorcode</Name><LogicalName>tzk_vendorcode</LogicalName><RequiredLevel>required</RequiredLevel><DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><MaxLength>20</MaxLength><displaynames><displayname description="Vendor code" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_category"><Type>nvarchar</Type><Name>tzk_category</Name><LogicalName>tzk_category</LogicalName><RequiredLevel>none</RequiredLevel><DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><MaxLength>50</MaxLength><displaynames><displayname description="Category" languagecode="1033" /></displaynames></attribute>
+        <attribute PhysicalName="tzk_termsdays"><Type>int</Type><Name>tzk_termsdays</Name><LogicalName>tzk_termsdays</LogicalName><RequiredLevel>none</RequiredLevel><DisplayMask>ValidForAdvancedFind|ValidForCreate|ValidForUpdate|ValidForRead</DisplayMask><IsCustomField>1</IsCustomField><MinValue>0</MinValue><MaxValue>2147483647</MaxValue><displaynames><displayname description="Terms in days" languagecode="1033" /></displaynames></attribute>
+      </attributes>
+    </entity>
+  </EntityInfo>
+</Entity>
