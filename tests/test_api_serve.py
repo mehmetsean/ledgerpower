@@ -162,7 +162,7 @@ def test_malformed_request_line_gets_the_json_error_shape(
     }
 
 
-@pytest.mark.parametrize("data", [b"", b"\r\n", b"\n", b" \r\n"])
+@pytest.mark.parametrize("data", [b"", b"\r\n", b"\n", b" \r\n", b" \t \r\n"])
 def test_empty_request_line_is_closed_without_an_answer(
     server: ThreadingHTTPServer, data: bytes
 ) -> None:
@@ -369,7 +369,20 @@ def test_readme_commands_match_the_code(tmp_path: Path) -> None:
     assert call(app, url.path, url.query).status == 200
     for status in ("400", "414", "431", "505"):
         assert status in section
-    assert "An empty request line is closed with no answer" in section
+    assert (
+        "A request line that is empty or holds only whitespace is closed with no"
+        " answer" in section
+    )
+    assert "100 or more header lines" in section
+
+
+@pytest.mark.parametrize(("lines", "status"), [(99, b"401"), (100, b"431")])
+def test_header_line_limit(
+    server: ThreadingHTTPServer, lines: int, status: bytes
+) -> None:
+    headers = b"".join(b"A%d: b\r\n" % n for n in range(lines))
+    reply = raw(server, b"GET /aging HTTP/1.1\r\n" + headers + b"\r\n")
+    assert reply.split(b"\r\n")[0].split()[1] == status
 
 
 def test_handler_has_no_other_made_up_attributes(tmp_path: Path) -> None:
