@@ -1,3 +1,4 @@
+import importlib.util
 import os
 from pathlib import Path
 
@@ -5,9 +6,7 @@ import pytest
 
 
 def need_synthbiz() -> None:
-    try:
-        import synthbiz  # noqa: F401
-    except ImportError:
+    if importlib.util.find_spec("synthbiz") is None:
         if os.environ.get("CI") == "true":
             pytest.fail("synthbiz is missing and CI is true")
         pytest.skip("synthbiz is missing")
