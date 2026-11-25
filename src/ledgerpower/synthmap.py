@@ -1,0 +1,75 @@
+import csv
+import io
+import os
+import re
+import stat
+from collections.abc import Sequence
+from pathlib import Path
+
+from ledgerpower.pac import clean
+
+MAX_CSV_BYTES = 50_000_000
+ROLE_PATTERN = re.compile(r"[A-Z][A-Z0-9_]{0,63}")
+PLACEHOLDER_DOMAIN = "example.invalid"
+
+
+class SynthError(Exception):
+    pass
+
+
+def read_text(path: Path) -> str:
+    name = clean(path.name)
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        raise SynthError(f"{name}: cannot open the file") from None
+    try:
+        if not stat.S_ISREG(os.fstat(fd).st_mode):
+            raise SynthError(f"{name}: not a regular file")
+        chunks: list[bytes] = []
+        total = 0
+        while total <= MAX_CSV_BYTES:
+            part = os.read(fd, MAX_CSV_BYTES + 1 - total)
+            if not part:
+                break
+            chunks.append(part)
+            total += len(part)
+    except OSError:
+        raise SynthError(f"{name}: cannot read the file") from None
+    finally:
+        os.close(fd)
+    if total > MAX_CSV_BYTES:
+        raise SynthError(f"{name}: file is larger than {MAX_CSV_BYTES} bytes")
+    try:
+        return b"".join(chunks).decode("utf-8")
+    except UnicodeDecodeError:
+        raise SynthError(f"{name}: file is not UTF-8 text") from None
+
+
+def read_rows(path: Path, columns: Sequence[str]) -> list[dict[str, str]]:
+    name = clean(path.name)
+    text = read_text(path)
+    rows: list[dict[str, str]] = []
+    try:
+        reader = csv.reader(io.StringIO(text, newline=""), strict=True)
+        header = next(reader, None)
+        if header is None:
+            raise SynthError(f"{name}: the file has no header row")
+        if len(set(header)) != len(header):
+            raise SynthError(f"{name}: a column name repeats")
+        for column in columns:
+            if column not in header:
+                raise SynthError(f"{name}: column {clean(column)} is missing")
+        for number, row in enumerate(reader, start=2):
+            if len(row) != len(header):
+                raise SynthError(f"{name}: row {number} has {len(row)} cells")
+            rows.append(dict(zip(header, row, strict=True)))
+    except csv.Error:
+        raise SynthError(f"{name}: CSV is not well formed") from None
+    return rows
+
+
+def placeholder_user(role: str) -> str:
+    if ROLE_PATTERN.fullmatch(role) is None:
+        raise SynthError(f"role id {clean(role)} is not a synthbiz role id")
+    return f"user-{role.lower().replace('_', '-')}@{PLACEHOLDER_DOMAIN}"
