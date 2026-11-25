@@ -1,0 +1,84 @@
+import re
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+DOCS = [
+    ROOT / "README.md",
+    ROOT / "SECURITY.md",
+    ROOT / "CHANGELOG.md",
+    ROOT / "docs" / "local-limits.md",
+    *sorted((ROOT / "docs" / "adr").glob("*.md")),
+]
+PATH_PREFIXES = ("docs/", "tests/", "src/", "solution/", ".config/", ".github/")
+ROOT_FILES = (
+    "Makefile",
+    "global.json",
+    ".nvmrc",
+    "package.json",
+    "THIRD_PARTY_NOTICES.md",
+)
+GLOBS = ("*", "<")
+
+
+def read(path: Path) -> str:
+    return path.read_text(encoding="utf-8")
+
+
+def make_targets() -> set[str]:
+    return set(re.findall(r"(?m)^([a-z][a-z-]*):", read(ROOT / "Makefile")))
+
+
+def test_docs_list_is_not_empty() -> None:
+    assert len(DOCS) >= 5
+    assert all(d.is_file() for d in DOCS)
+
+
+def test_every_named_make_target_exists() -> None:
+    targets = make_targets()
+    found = 0
+    for doc in DOCS:
+        for name in re.findall(r"`make ([a-z-]+)", read(doc)):
+            found += 1
+            assert name in targets, f"{doc.name}: make {name}"
+    assert found > 0
+
+
+def test_every_named_path_exists() -> None:
+    found = 0
+    for doc in DOCS:
+        for token in re.findall(r"`([^`\s]+)`", read(doc)):
+            if any(c in token for c in GLOBS):
+                continue
+            if token.startswith(PATH_PREFIXES) or token in ROOT_FILES:
+                found += 1
+                assert (ROOT / token.split("::")[0]).exists(), f"{doc.name}: {token}"
+    assert found > 0
+
+
+def test_every_relative_link_exists() -> None:
+    found = 0
+    for doc in DOCS:
+        for target in re.findall(r"\]\(([^)]+)\)", read(doc)):
+            if target.startswith(("http://", "https://", "#")):
+                continue
+            found += 1
+            path = (doc.parent / target.split("#")[0]).resolve()
+            assert path.exists(), f"{doc.name}: {target}"
+    assert found > 0
+
+
+def test_workflow_calls_only_make_targets_that_exist() -> None:
+    text = read(ROOT / ".github" / "workflows" / "ci.yml")
+    steps = re.findall(r"run: make ([a-z-]+)", text)
+    assert steps == ["setup", "lint", "types", "dashes", "test"]
+    assert set(steps) <= make_targets()
+
+
+def test_workflow_runner_covers_every_job() -> None:
+    text = read(ROOT / ".github" / "workflows" / "ci.yml")
+    runs_on = re.findall(r"(?m)^    runs-on: (.*)$", text)
+    jobs = re.findall(r"(?m)^  [a-z]+:$", text.split("\njobs:\n")[1])
+    assert len(jobs) == 2
+    assert len(runs_on) == 2
+    assert runs_on[0] == runs_on[1]
+    assert text.count("timeout-minutes:") == 2
