@@ -1,0 +1,36 @@
+# ADR 9: Dataverse tables, roles and the cents column
+
+Status: accepted.
+
+Context: the example needs vendors, invoices and approval decisions as Dataverse tables, three security roles, and a money column that matches the integer cents that synthbiz writes (see [DATA.md](../../DATA.md)). The table files are written by a script, `tools/gen_entities.py`, and checked as text by `src/ledgerpower/solutioncheck.py`. No Dataverse environment has read them.
+
+Options for the tables:
+
+- One invoice table with the approver and the decision as columns. One row per invoice, but a second decision or a timeout has no place to go.
+- Three tables with one to many relationships: `tzk_vendor` to `tzk_invoice`, and `tzk_invoice` to `tzk_approval`. An invoice can have several decisions, and the approval table can be written by a flow that has no right to change invoices.
+
+Options for money:
+
+- A Currency column only. The amount is a decimal.
+- An integer cents column only. Matches the source data, but a reader of the table sees cents.
+- Both: `tzk_amount` (Currency, two decimals) and `tzk_amountcents` (whole number, 0 to 2147483647, the limits written in `Entity.xml`).
+
+Decision: three tables, both money columns, one choice column for the invoice status (Open, Pending, Approved, Rejected) and one for the decision (Approved, Rejected, TimedOut, Missing). Primary name column `tzk_name` on every table. Lookups `tzk_vendor` on the invoice and `tzk_invoice` on the approval, each with one relationship that restricts delete. The `tzk_enteredby` and `tzk_approver` columns hold text, a placeholder user such as `user-ap-clerk-1@example.invalid`, so the same-person rule can be tested without a user table.
+
+Roles (the rows are the data in `tools/gen_entities.py`; `tests/test_gen_entities.py` holds the same grid as hand-written literals):
+
+| Role | `tzk_vendor` | `tzk_invoice` | `tzk_approval` |
+| --- | --- | --- | --- |
+| Clerk | read, create, write, append, append to | read, create, write, append, append to | read |
+| Approver | read | read, write, append, append to | read, create, write, append, append to |
+| Reader | read | read | read |
+
+Read is at the organization level and the other privileges at the business unit level. No role has a delete privilege. The role privilege names (`prvReadtzk_invoice` and so on) and the levels are written by hand from the documented format; no tool in this repo compares them with an environment.
+
+Consequences:
+
+- The checker rules are named in the spec and each has a negative fixture in `tests/test_solutioncheck.py`. A role rule is checked against a plain count in a hypothesis test.
+- The app, site map and view are not read by the checker. `tests/test_app_files.py` ties them to the table files and to the component manifest.
+- The conversion between the two money columns is `src/ledgerpower/money.py`. `tests/test_money.py` runs a round trip for every value from 0 to the maximum, and a test reads the column maximum from `Entity.xml`.
+- The approval flow is planned to write `tzk_approval` rows under its own connection, so the clerk role needs no write right there. That part is not built.
+- The relationships are written in the layout that `pac solution unpack` wrote when it unpacked a pack of these files (a stub list in `Other/Relationships.xml` and the definitions in a file named after the referenced table). `tests/test_roundtrip_cli.py` runs that round trip. Whether an environment accepts the files is not known.
