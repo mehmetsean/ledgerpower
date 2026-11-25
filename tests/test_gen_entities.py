@@ -1,3 +1,4 @@
+import re
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -72,7 +73,7 @@ def test_write_refuses_a_linked_file(tmp_path: Path) -> None:
     other.write_text("keep", encoding="utf-8")
     (tmp_path / "Roles").mkdir()
     (tmp_path / "Roles" / "a.xml").symlink_to(other)
-    with pytest.raises(OSError, match="link not allowed: Roles/a.xml"):
+    with pytest.raises(OSError, match=re.escape("link not allowed: Roles/a.xml")):
         write_file(tmp_path, "Roles/a.xml", "new")
     assert other.read_text(encoding="utf-8") == "keep"
 
@@ -81,7 +82,7 @@ def test_write_refuses_a_linked_folder(tmp_path: Path) -> None:
     other = tmp_path / "other"
     other.mkdir()
     (tmp_path / "Roles").symlink_to(other)
-    with pytest.raises(OSError, match="link not allowed: Roles/a.xml"):
+    with pytest.raises(OSError, match=re.escape("link not allowed: Roles/a.xml")):
         write_file(tmp_path, "Roles/a.xml", "new")
     assert list(other.iterdir()) == []
 
@@ -166,3 +167,29 @@ def test_solution_manifest_lists_every_table_and_role_as_a_root_component() -> N
         role_ids.append(role.get("id", ""))
     assert roles == sorted(role_ids)
     assert len(roles) == 3
+
+
+def levels(name: str) -> dict[str, str]:
+    root = ET.fromstring((SOURCE / name).read_text(encoding="utf-8"))
+    items = root.findall("RolePrivileges/RolePrivilege")
+    return {p.get("name", ""): p.get("level", "") for p in items}
+
+
+def test_read_is_organization_wide_and_the_rest_is_business_unit() -> None:
+    for name in (CLERK, APPROVER, READER):
+        found = levels(name)
+        assert found
+        for privilege, level in found.items():
+            want = "Global" if privilege.startswith("prvRead") else "Local"
+            assert level == want, privilege
+
+
+def test_relationships_restrict_delete() -> None:
+    folder = SOURCE / "Other" / "Relationships"
+    total = 0
+    for path in sorted(folder.glob("*.xml")):
+        root = ET.fromstring(path.read_text(encoding="utf-8"))
+        for item in root.findall("EntityRelationship"):
+            total += 1
+            assert item.findtext("CascadeDelete") == "Restrict"
+    assert total == 2
