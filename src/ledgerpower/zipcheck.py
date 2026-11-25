@@ -6,10 +6,15 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ledgerpower.pac import clean
-from ledgerpower.solutioncheck import ReadError, read_bytes
+from ledgerpower.solutioncheck import ReadError, XmlRefused, parse_xml, read_bytes
 
 MAX_ENTRY_BYTES = 5_000_000
-PARSE_ERRORS = (ET.ParseError, ValueError, LookupError, RecursionError)
+ENTRY_MESSAGES = {
+    "encoding": "is not UTF-8 text",
+    "doctype": "has a document type",
+    "parse": "is not well formed XML",
+}
+SOURCE_MESSAGES = {"encoding": "is not UTF-8 text", "doctype": "has a document type"}
 
 
 class ZipCheckError(Exception):
@@ -32,12 +37,10 @@ def read_entry(archive: zipfile.ZipFile, name: str) -> bytes:
 
 def read_xml(archive: zipfile.ZipFile, name: str) -> ET.Element:
     data = read_entry(archive, name)
-    if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-        raise ZipCheckError(f"entry {name} has a document type")
     try:
-        return ET.fromstring(data)
-    except PARSE_ERRORS:
-        raise ZipCheckError(f"entry {name} is not well formed XML") from None
+        return parse_xml(data)
+    except XmlRefused as error:
+        raise ZipCheckError(f"entry {name} {ENTRY_MESSAGES[error.kind]}") from None
 
 
 def source_tables(source: Path) -> list[str]:
@@ -46,11 +49,12 @@ def source_tables(source: Path) -> list[str]:
 
 def parse_source(path: Path, what: str) -> ET.Element:
     try:
-        data = read_bytes(path)
-        if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-            raise ZipCheckError(f"{what} has a document type")
-        return ET.fromstring(data)
-    except (ReadError, *PARSE_ERRORS):
+        return parse_xml(read_bytes(path))
+    except XmlRefused as error:
+        if error.kind == "parse":
+            raise ZipCheckError(f"{what} cannot be read") from None
+        raise ZipCheckError(f"{what} {SOURCE_MESSAGES[error.kind]}") from None
+    except ReadError:
         raise ZipCheckError(f"{what} cannot be read") from None
 
 

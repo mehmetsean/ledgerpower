@@ -26,14 +26,15 @@ def exact(message: str) -> str:
 
 
 INVOICES = "invoice_id,invoice_date,due_date,amount_cents\n"
-PAYMENTS = "invoice_id,payment_date\n"
+PAYMENTS = "invoice_id,payment_date,amount_cents\n"
 
 
-def folder(tmp_path: Path, invoices: str, payments: str) -> Path:
+def folder(tmp_path: Path, invoices: str, payments: str, amount: str = "1") -> Path:
     data = tmp_path / "d"
     data.mkdir()
     (data / "ap_invoices.csv").write_text(INVOICES + invoices, encoding="utf-8")
-    (data / "ap_payments.csv").write_text(PAYMENTS + payments, encoding="utf-8")
+    rows = "".join(f"{line},{amount}\n" for line in payments.splitlines())
+    (data / "ap_payments.csv").write_text(PAYMENTS + rows, encoding="utf-8")
     return data
 
 
@@ -114,6 +115,70 @@ def test_bad_values_are_clean_errors(
     tmp_path: Path, invoices: str, payments: str, message: str
 ) -> None:
     data = folder(tmp_path, invoices, payments)
+    with pytest.raises(SynthError, match=exact(message)):
+        open_rows(data, date(2025, 12, 31))
+
+
+@pytest.mark.parametrize(
+    ("invoices", "payments", "amount", "message"),
+    [
+        (
+            "A,2025-01-01,2025-02-01,1\n",
+            ",2025-01-02\n",
+            "1",
+            "payment row 1: invoice_id is empty",
+        ),
+        (
+            "A,2025-01-01,2025-02-01,1\n",
+            "A,2025-01-02\n",
+            "-5",
+            "payment amount_cents is not a whole number of cents",
+        ),
+        (
+            "A,2025-01-01,2025-02-01,1\n",
+            "A,2025-01-02\n",
+            "",
+            "payment amount_cents is not a whole number of cents",
+        ),
+        (
+            "A,2025-01-01,2025-02-01,1\n",
+            "A,2026-01-02\n",
+            "-5",
+            "payment amount_cents is not a whole number of cents",
+        ),
+        (
+            ",2025-01-01,2025-02-01,1\n",
+            "",
+            "1",
+            "invoice row 1: invoice_id is empty",
+        ),
+    ],
+)
+def test_blank_ids_and_bad_payment_amounts_are_refused(
+    tmp_path: Path, invoices: str, payments: str, amount: str, message: str
+) -> None:
+    data = folder(tmp_path, invoices, payments, amount)
+    with pytest.raises(SynthError, match=exact(message)):
+        open_rows(data, date(2025, 12, 31))
+
+
+@pytest.mark.parametrize("second", ["A", "a"])
+def test_repeated_invoice_id_is_refused(tmp_path: Path, second: str) -> None:
+    rows = f"A,2025-01-01,2025-02-01,1\n{second},2025-01-01,2025-02-01,1\n"
+    data = folder(tmp_path, rows, "")
+    with pytest.raises(SynthError, match=exact(f"invoice id {second} repeats")):
+        open_rows(data, date(2025, 12, 31))
+
+
+def test_payment_matches_an_invoice_id_in_another_case(tmp_path: Path) -> None:
+    data = folder(tmp_path, "A,2025-01-01,2025-02-01,1\n", "a,2025-01-02\n")
+    assert open_rows(data, date(2025, 12, 31)) == []
+
+
+def test_payment_file_without_amounts_is_refused(tmp_path: Path) -> None:
+    data = folder(tmp_path, "A,2025-01-01,2025-02-01,1\n", "")
+    (data / "ap_payments.csv").write_text("invoice_id,payment_date\n", encoding="utf-8")
+    message = "ap_payments.csv: column amount_cents is missing"
     with pytest.raises(SynthError, match=exact(message)):
         open_rows(data, date(2025, 12, 31))
 

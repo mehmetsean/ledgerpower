@@ -38,6 +38,7 @@ jobs:
       - run: make dashes
       - run: make test
       - run: make solution
+      - run: make connector
       - run: make node-lint
       - run: make node-types
       - run: make node-test

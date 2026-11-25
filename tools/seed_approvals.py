@@ -10,7 +10,13 @@ from datetime import timedelta
 from pathlib import Path
 
 from ledgerpower.pac import clean
-from ledgerpower.synthmap import SynthError, parse_date, placeholder_user, read_rows
+from ledgerpower.synthmap import (
+    SynthError,
+    check_id,
+    parse_date,
+    placeholder_user,
+    read_rows,
+)
 
 INVOICE_COLUMNS = ("invoice_id", "invoice_date", "created_by", "approved_by")
 LABEL_COLUMNS = ("table", "row_id", "anomaly_type")
@@ -54,7 +60,7 @@ def build_approvals(
 ) -> list[Approval]:
     rng = random.Random(seed)
     marked = {
-        row["row_id"].strip()
+        row["row_id"].strip().casefold()
         for row in labels
         if row["table"] == "ap_invoices" and row["anomaly_type"] == "missing_approval"
     }
@@ -64,15 +70,18 @@ def build_approvals(
         invoice_id = row["invoice_id"].strip()
         if not invoice_id:
             raise SynthError(f"invoice row {number}: invoice_id is empty")
-        if invoice_id in seen:
+        check_id(invoice_id, f"invoice row {number}: invoice_id")
+        if invoice_id.casefold() in seen:
             raise SynthError(f"invoice id {clean(invoice_id)} repeats")
-        seen.add(invoice_id)
+        seen.add(invoice_id.casefold())
         entered = placeholder_user(row["created_by"].strip())
         what = f"invoice {clean(invoice_id)}: invoice_date"
         invoice_day = parse_date(row["invoice_date"].strip(), what)
         approver_role = row["approved_by"].strip()
-        missing = approver_role == "" or invoice_id in marked
-        approver = "" if missing else placeholder_user(approver_role)
+        approver = placeholder_user(approver_role) if approver_role else ""
+        missing = approver_role == "" or invoice_id.casefold() in marked
+        if missing:
+            approver = ""
         decided = ""
         if not missing:
             try:

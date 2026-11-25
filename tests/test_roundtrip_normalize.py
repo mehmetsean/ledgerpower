@@ -78,16 +78,39 @@ def test_namespaced_attribute_is_kept() -> None:
     assert normalize_xml(nil) != normalize_xml(plain)
 
 
-@pytest.mark.parametrize("data", [b"", b"<R>", b"not xml", b"<R></S>", b"\xff\xfe"])
+@pytest.mark.parametrize("data", [b"", b"<R>", b"not xml", b"<R></S>"])
 def test_bad_xml_is_a_clean_error(data: bytes) -> None:
     with pytest.raises(RoundTripError, match=re.escape("XML is not well formed")):
         normalize_xml(data)
 
 
-def test_unknown_encoding_is_a_clean_error() -> None:
-    data = b'<?xml version="1.0" encoding="nope-9"?><R/>'
-    with pytest.raises(RoundTripError, match=re.escape("XML is not well formed")):
-        normalize_xml(data)
+@pytest.mark.parametrize(
+    "data",
+    [b"\xff\xfe", "<R/>".encode("utf-16"), "<R/>".encode("utf-32"), b"<R/>\x00"],
+)
+def test_only_utf_8_is_read(data: bytes) -> None:
+    message = "XML is not UTF-8 text"
+    for read in (normalize_xml, is_empty_xml):
+        with pytest.raises(RoundTripError, match=f"^{re.escape(message)}$"):
+            read(data)
+
+
+@pytest.mark.parametrize(
+    "data",
+    [
+        b"<!DOCTYPE R><R/>",
+        b'<!DOCTYPE R [<!ENTITY a "b">]><R>&a;</R>',
+    ],
+)
+def test_document_types_are_refused(data: bytes) -> None:
+    message = "a document type or entity is not allowed"
+    for read in (normalize_xml, is_empty_xml):
+        with pytest.raises(RoundTripError, match=f"^{re.escape(message)}$"):
+            read(data)
+
+
+def test_character_references_equal_their_text() -> None:
+    assert normalize_xml(b"<R>&#65;&amp;</R>") == normalize_xml(b"<R>A&#38;</R>")
 
 
 @given(st.binary(max_size=200))

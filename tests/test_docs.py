@@ -21,6 +21,7 @@ PATH_PREFIXES = (
     "component/",
     "tools/",
     "demo/",
+    "connector/",
     ".config/",
     ".github/",
 )
@@ -99,6 +100,7 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
         "dashes",
         "test",
         "solution",
+        "connector",
         "node-lint",
         "node-types",
         "node-test",
@@ -124,8 +126,53 @@ def test_check_target_runs_every_ci_step() -> None:
     line = re.search(r"(?m)^check:(.*)$", text)
     assert line is not None
     wanted = {"lint", "types", "dashes", "test", "node-lint", "node-types"}
-    wanted |= {"node-test", "node-build", "solution", "pack"}
+    wanted |= {"node-test", "node-build", "solution", "connector", "pack"}
     assert wanted == set(line.group(1).split())
+
+
+def workflow_steps() -> list[str]:
+    text = read(ROOT / ".github" / "workflows" / "ci.yml")
+    return re.findall(r"run: make ([a-z-]+)", text)
+
+
+def test_readme_ci_list_equals_the_workflow_steps() -> None:
+    line = re.search(r"The CI workflow runs (.*?)\. ", read(ROOT / "README.md"))
+    assert line is not None
+    named = re.findall(r"`(?:make )?([a-z-]+)`", line.group(1))
+    assert named
+    assert sorted(named) == sorted(workflow_steps())
+
+
+def test_spec_ci_list_equals_the_workflow_steps() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"Built today: (.*?)\. Planned:", spec)
+    assert line is not None
+    named = re.findall(r"`(?:make )?([a-z-]+)`", line.group(1))
+    assert named
+    assert sorted(named) == sorted(workflow_steps())
+
+
+def test_spec_names_the_connector_rules() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"Its rules are called (.*?)\. Each file", spec)
+    assert line is not None
+    named = set(re.findall(r"`([a-z-]+)`", line.group(1)))
+    tree = ast.parse(read(ROOT / "src" / "ledgerpower" / "connectorcheck.py"))
+    used = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        func = node.func
+        rule = node.args[0]
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr == "add"
+            and isinstance(rule, ast.Constant)
+            and re.fullmatch(r"[a-z-]+", str(rule.value))
+        ):
+            used.add(rule.value)
+    assert len(used) > 5
+    assert named == used
 
 
 def test_spec_rule_names_are_the_checker_rule_names() -> None:
@@ -144,5 +191,5 @@ def test_spec_rule_names_are_the_checker_rule_names() -> None:
         rule = node.args[1]
         if (is_add or is_finding) and isinstance(rule, ast.Constant):
             used.add(rule.value)
-    assert len(named) == 22
+    assert len(named) == 24
     assert named == used

@@ -5,8 +5,10 @@ import sys
 import xml.etree.ElementTree as ET
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
+from ledgerpower.money import MAX_CENTS, cents_to_amount
 from ledgerpower.pac import clean
 
 MAX_BYTES = 2_000_000
@@ -27,9 +29,18 @@ COLUMN_TYPES = (
     "lookup",
 )
 CASCADE = "Restrict"
+ASSIGN = "NoCascade"
+OPTION_PATTERN = re.compile(r"[0-9]{1,10}")
+MAX_OPTION = 2_147_483_647
+LIMIT_CHARS = 40
 INVOICE = "tzk_invoice"
 APPROVAL = "tzk_approval"
 PARSE_ERRORS = (ET.ParseError, ValueError, LookupError, RecursionError)
+XML_MESSAGES = {
+    "encoding": "XML is not UTF-8 text",
+    "doctype": "a document type or entity is not allowed",
+    "parse": "XML is not well formed",
+}
 
 
 @dataclass(frozen=True)
@@ -43,11 +54,34 @@ class ReadError(Exception):
     pass
 
 
+class XmlRefused(Exception):
+    def __init__(self, kind: str) -> None:
+        super().__init__(kind)
+        self.kind = kind
+
+
+def parse_xml(data: bytes) -> ET.Element:
+    try:
+        text = data.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        raise XmlRefused("encoding") from None
+    if "\x00" in text:
+        raise XmlRefused("encoding")
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise XmlRefused("doctype")
+    try:
+        return ET.fromstring(text)
+    except PARSE_ERRORS:
+        raise XmlRefused("parse") from None
+
+
 @dataclass
 class Column:
     name: str
     kind: str
     primary_name: bool
+    low: str = ""
+    high: str = ""
 
 
 @dataclass
@@ -68,6 +102,7 @@ class Relation:
     lookup: str
     key: str
     cascade: str
+    assign: str
 
 
 @dataclass
@@ -130,13 +165,10 @@ class Checker:
         except ReadError as error:
             self.add(name, "file", str(error))
             return None
-        if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
-            self.add(name, "xml-parse", "a document type or entity is not allowed")
-            return None
         try:
-            return ET.fromstring(data)
-        except PARSE_ERRORS:
-            self.add(name, "xml-parse", "XML is not well formed")
+            return parse_xml(data)
+        except XmlRefused as error:
+            self.add(name, "xml-parse", XML_MESSAGES[error.kind])
             return None
 
     def folder_files(self, folder: str, leaf: str | None) -> list[str]:
@@ -181,6 +213,7 @@ class Checker:
                         text(item, "ReferencingAttributeName"),
                         text(item, "ReferencedAttributeName"),
                         text(item, "CascadeDelete"),
+                        text(item, "CascadeAssign"),
                     )
                 )
 
@@ -226,10 +259,20 @@ class Checker:
         for relation in self.relations:
             self.check_name(relation.file, "relationship", relation.name, seen)
         names: dict[str, str] = {}
+        ids: set[str] = set()
         for role in self.roles:
             if role.name.lower() in names:
                 self.add(role.file, "name-unique", f"role {clean(role.name)} repeats")
             names[role.name.lower()] = role.file
+            if not role.role_id:
+                self.add(role.file, "role-id", f"role {clean(role.name)} has no id")
+            elif role.role_id in ids:
+                self.add(
+                    role.file,
+                    "role-id",
+                    f"role {clean(role.name)} repeats the id {clean(role.role_id)}",
+                )
+            ids.add(role.role_id)
 
     def check_name(self, file: str, what: str, name: str, seen: dict[str, str]) -> None:
         if NAME_PATTERN.fullmatch(name) is None:
@@ -251,13 +294,48 @@ class Checker:
                         "column-type",
                         f"column {clean(column.name)} has unknown type {clean(column.kind)}",
                     )
+            for column in table.columns:
+                self.check_limits(table, column)
             for optionset, values in table.values:
-                if len(set(values)) != len(values):
-                    self.add(
-                        table.file,
-                        "option-value",
-                        f"choice {clean(optionset)} repeats an option value",
-                    )
+                self.check_options(table, optionset, values)
+
+    def check_options(self, table: Table, optionset: str, values: list[str]) -> None:
+        numbers: list[int] = []
+        for value in values:
+            text_value = value.strip()
+            number = int(text_value) if OPTION_PATTERN.fullmatch(text_value) else -1
+            if number < 0 or number > MAX_OPTION:
+                self.add(
+                    table.file,
+                    "option-value",
+                    f"choice {clean(optionset)} has option value {clean(value)} "
+                    "that is not a whole number from 0 to 2147483647",
+                )
+            else:
+                numbers.append(number)
+        if len(set(numbers)) != len(numbers):
+            self.add(
+                table.file,
+                "option-value",
+                f"choice {clean(optionset)} repeats an option value",
+            )
+
+    def check_limits(self, table: Table, column: Column) -> None:
+        if column.kind == "money":
+            high = cents_to_amount(MAX_CENTS)
+        elif column.kind == "int" and column.name.endswith("cents"):
+            high = Decimal(MAX_CENTS)
+        else:
+            return
+        if not same_number(column.low, Decimal(0)) or not same_number(
+            column.high, high
+        ):
+            self.add(
+                table.file,
+                "money-limit",
+                f"column {clean(column.name)} needs the limits 0 and {high}, "
+                f"not {clean(column.low)} and {clean(column.high)}",
+            )
 
     def check_apps(self) -> None:
         known = {t.name for t in self.tables}
@@ -270,6 +348,12 @@ class Checker:
                         "app-component",
                         f"app names table {clean(table)} that is not in the solution",
                     )
+            for table in sorted(known - set(tables)):
+                self.add(
+                    file,
+                    "app-component",
+                    f"app does not name table {clean(table)}",
+                )
             for role_id in sorted(set(ids) - role_ids):
                 self.add(
                     file, "app-role", f"app maps role id {clean(role_id)} with no role"
@@ -340,6 +424,13 @@ class Checker:
                     "relationship-cascade",
                     f"relationship {label} has cascade delete "
                     f"{clean(relation.cascade)}, not {CASCADE}",
+                )
+            if relation.assign != ASSIGN:
+                self.add(
+                    relation.file,
+                    "relationship-cascade",
+                    f"relationship {label} has cascade assign "
+                    f"{clean(relation.assign)}, not {ASSIGN}",
                 )
         defined = {r.name for r in self.relations}
         listed = {n for _, n in self.stubs}
@@ -442,6 +533,15 @@ class Checker:
             )
 
 
+def same_number(value: str, expected: Decimal) -> bool:
+    if not value or len(value) > LIMIT_CHARS:
+        return False
+    try:
+        return Decimal(value) == expected
+    except InvalidOperation:
+        return False
+
+
 def text(parent: ET.Element, tag: str) -> str:
     return (parent.findtext(tag) or "").strip()
 
@@ -455,7 +555,13 @@ def parse_table(root: ET.Element, file: str) -> Table | None:
     for item in entity.findall("attributes/attribute"):
         mask = text(item, "DisplayMask").split("|")
         table.columns.append(
-            Column(text(item, "Name"), text(item, "Type"), "PrimaryName" in mask)
+            Column(
+                text(item, "Name"),
+                text(item, "Type"),
+                "PrimaryName" in mask,
+                text(item, "MinValue"),
+                text(item, "MaxValue"),
+            )
         )
         for optionset in item.findall("optionset"):
             table.optionsets.append(optionset.get("Name", ""))
