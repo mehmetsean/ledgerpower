@@ -7,6 +7,11 @@ Status: nothing has been imported into a Power Platform environment, and no test
 - A solution project made by `pac solution init` (`solution/`), with the CLI pinned as a local .NET tool.
 - A pack and unpack round trip test with a defined normalization (`tests/test_roundtrip_cli.py`).
 - A code component for a dataset (`component/AgingBuckets`, TypeScript): it groups open invoices into five age buckets. Its tests ran locally in Node (jsdom) on a fake context: unit, property and accessibility. It was never loaded in a Power Platform app. A case file for the bucket edges is in `tests/aging-cases.json`.
+- Dataverse tables `tzk_vendor`, `tzk_invoice` and `tzk_approval`, two relationships and three roles (clerk, approver, reader) as solution files. A script writes them (`tools/gen_entities.py`) and a checker reads them (`src/ledgerpower/solutioncheck.py`, run by `make solution`). The design is in [ADR 9](docs/adr/0009-dataverse-tables-and-cents.md). Nothing in an environment has read these files.
+- A minimal model-driven app with a site map and an invoice view that binds the component. A test ties the view to the table files and the component manifest. Whether an environment accepts the binding is not known.
+- The component is referenced by the solution project, and `make pack` builds the solution zip and checks that it holds the tables, roles, app and component (`src/ledgerpower/zipcheck.py`).
+- Synthetic data tools: `tools/seed_approvals.py` writes a seeded approvals file from synthbiz output, with role ids mapped to placeholder users. [DATA.md](DATA.md) names the synthbiz commit, its license and the checks.
+- A first demo page, `demo/index.html`: synthetic open invoices in the five age buckets on four dates, no script, no outside request. It is built by `tools/build_demo.py` (`make demo`) from a Python version of the bucket logic (`src/ledgerpower/aging.py`). The built component is not mounted on it.
 - [docs/local-limits.md](docs/local-limits.md): what each CLI command did offline on this setup.
 
 Everything else in [docs/spec.md](docs/spec.md) is planned and not built.
@@ -23,14 +28,17 @@ Three labels are used in every doc, so a reader can see what was checked:
 2. Install: `make setup` (it checks the Node version against `engines` in `component/package.json` first, then restores the CLI from NuGet, turns its telemetry off and checks that, then installs the npm packages into the component folder). Check the size with `du -sh component/node_modules`.
 3. Run all checks: `make check`
 
-`make check` runs ruff, `mypy --strict` on `src` and `tests`, a check for dash characters, pytest with coverage (at least 90 percent, branch coverage on), and the component checks (`make node-lint`, `make node-types`, `make node-test` and `make node-build`: ESLint, `tsc --noEmit`, vitest with a 90 percent coverage floor, and the component build). `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip. The CI workflow runs `make setup`, `lint`, `types`, `dashes`, `test`, `node-lint`, `node-types`, `node-test` and `node-build`. The check needs network access once, to restore the CLI and its packages.
+`make check` runs ruff, `mypy --strict` on `src`, `tests` and `tools`, a check for dash characters, pytest with coverage (at least 90 percent, branch coverage on, for `src/ledgerpower` and `tools`), `make solution` (the table and role files are equal to a fresh run of the script, and the checker finds nothing), the component checks (`make node-lint`, `make node-types`, `make node-test` and `make node-build`: ESLint, `tsc --noEmit`, vitest with a 90 percent coverage floor, and the component build) and `make pack` (`dotnet build` of the solution project, then a check of the zip). `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip. The CI workflow runs `make setup`, `lint`, `types`, `dashes`, `test`, `solution`, `node-lint`, `node-types`, `node-test`, `node-build` and `pack`. `make setup` also installs synthbiz from its GitHub repository, so it needs network access and read access there; the tests that need it fail when `CI` is `true` and skip otherwise. The check needs network access once, to restore the CLI, its packages and synthbiz. `make demo` rewrites `demo/index.html`; it is not part of `make check`, and `tests/test_demo.py` fails when the committed page differs from a fresh run.
 
-All data planned for this repo is synthetic. No data is in the repo yet.
+All data in this repo is synthetic and comes from synthbiz. The only data file in the repo is the demo page, which holds totals computed from it. See [DATA.md](DATA.md).
 
 ## Limits
 
 - A zip that packs can still fail on import. Nothing here has been imported.
-- The solution files are written by the CLI from an empty project. Tables, roles and flows are not written yet. The component is not part of the solution zip yet. The round trip runs only on that empty `pac solution init` scaffold.
+- The table, relationship, role, app and view files are written by a script or by hand from the documented formats. Flows are not written yet. The round trip covers every file in `solution/src`, and the component is added to the zip by the project file at build time, so it is not part of the round trip.
+- The element that binds the component to the invoice view was written from our reading of the format. No tool reads it.
+- `pac solution pack` and `dotnet build` print a warning that the app module is a root component "not defined in customizations". The app files are in the zip and the round trip keeps them; what the warning means for an import is not known.
+- The demo page uses a Python version of the bucket logic. The built component is not mounted in a page or in an app.
 - The CLI rows in docs/local-limits.md marked "observed once, not reproduced by a script" were typed by hand once.
 - The public branch of the CI workflow (setup-uv, setup-dotnet and setup-node) has never run. Run it once before the repo goes public. See [docs/local-limits.md](docs/local-limits.md).
 - The CLI was tried on one machine only, with one version. See [docs/local-limits.md](docs/local-limits.md).
