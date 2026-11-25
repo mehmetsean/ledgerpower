@@ -1,0 +1,19 @@
+{
+  "type": "object",
+  "required": ["host", "parameters", "authentication"],
+  "additionalProperties": false,
+  "properties": {
+    "host": {
+      "type": "object",
+      "required": ["connectionName", "operationId", "apiId"],
+      "additionalProperties": false,
+      "properties": {
+        "connectionName": { "type": "string" },
+        "operationId": { "type": "string" },
+        "apiId": { "type": "string" }
+      }
+    },
+    "parameters": { "type": "object" },
+    "authentication": { "type": "string" }
+  }
+}

@@ -72,7 +72,9 @@ def test_python_install_uses_hashes() -> None:
         if version:
             assert names[name.lower()] == version
     project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
-    for dep in project["project"]["optional-dependencies"]["dev"]:
+    runtime = project["project"]["dependencies"]
+    assert runtime == ["jsonschema==4.26.0"]
+    for dep in runtime + project["project"]["optional-dependencies"]["dev"]:
         name, _, version = dep.partition("==")
         assert names[name.lower()] == version
 
