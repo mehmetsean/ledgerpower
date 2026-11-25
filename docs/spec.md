@@ -8,7 +8,7 @@ Most Power Platform work lives in a browser designer, so most example projects a
 
 ledgerpower is planned to be a small Power Platform solution for accounts payable, kept as text in source control: a code component, a custom connector with its API, an approval flow, Dataverse tables and security roles, Power Fx formulas, and the files a release needs. Every part that a free local tool can build or test is planned to be built and tested on a laptop. Every part that needs a live environment is planned to be written, checked as text and labeled.
 
-Three labels are used everywhere, used in this repo:
+Three labels are used everywhere in this repo:
 
 - "Ran locally": the code ran on this machine. The README says on what (Node, a browser, the open-source Power Fx interpreter, a local web server).
 - "Checked as text": a parser or a rule checker read the file. Nothing executed it.
@@ -65,7 +65,7 @@ Tables used, with column names as in synthbiz `schema.py`:
 - `ap_payments`: payment_id, invoice_id, payment_date, amount_cents (to decide which invoices are open on a given day)
 - `labels.csv`: read the anomaly types at the pinned tag before using any of them in a test. Do not assume a type exists.
 
-No synthbiz change is asked for. The approval decisions table is not in synthbiz, so a seeded generator in this repo (`tools/seed_approvals.py`) writes it, with a label column, and DATA.md says so.
+No synthbiz change is asked for. The approval decisions table is not in synthbiz, so a seeded generator in this repo (`tools/seed_approvals.py`, planned) is planned to write it, with a label column, and DATA.md (planned) is planned to say so.
 
 Mapping: synthbiz keeps money as integer cents. Dataverse gets a Currency column (`tzk_amount`, precision 2) and the integer `tzk_amountcents` is kept beside it, so tests can show that the conversion loses nothing. Publisher prefix `tzk`, publisher unique name `Tuzunko`, solution unique name `ledgerpower`.
 
@@ -214,7 +214,7 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 
 ## License and data
 
-All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. the component `package.json` (planned) will have `"private": true` and `"license": "LicenseRef-Proprietary"`; pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
+All rights reserved by Mehmet Tuzunkan. LICENSE is an exact copy of the project template with the creation year. The component `package.json` (planned) is planned to have `"private": true` and `"license": "LicenseRef-Proprietary"`; pyproject uses `license = "LicenseRef-Proprietary"` and `license-files = ["LICENSE"]`; the .NET project is not packable. README License section: "All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan". The demo page, the packed zip description and sample output carry the same notice. Outside code contributions are not accepted; bug reports by issue are fine. No CONTRIBUTING.md. Third-party tools keep their own licenses and are listed in THIRD_PARTY_NOTICES.md from installed metadata; the CLI and pcf-scripts are under Microsoft's own terms and are not redistributed. Not affiliated with Microsoft.
 
 ## Disclaimer
 

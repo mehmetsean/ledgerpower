@@ -18,7 +18,7 @@ Three labels are used in every doc, so a reader can see what was checked:
 
 ## Check it yourself
 
-1. Install .NET SDK 11.0.100 or a later feature band (see `global.json`) and uv. Node is not used yet. The planned component will need Node 20 or later.
+1. Install .NET SDK 11.0.100 or a later patch of the 11.0.1xx band (see `global.json`; roll forward is `latestPatch`) and uv. Node is not used yet. The planned component will need Node 20 or later.
 2. Install: `make setup` (it restores the CLI from NuGet, turns its telemetry off and checks that).
 3. Run all checks: `make check`
 

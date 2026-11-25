@@ -22,7 +22,16 @@ def dotnet_ready() -> None:
 def test_pack_writes_the_three_zip_entries(tmp_path: Path) -> None:
     out = tmp_path / "s.zip"
     run_pac(
-        ["solution", "pack", "--zipfile", str(out), "--folder", str(SOURCE)],
+        [
+            "solution",
+            "pack",
+            "--zipfile",
+            str(out),
+            "--folder",
+            str(SOURCE),
+            "--packagetype",
+            "Unmanaged",
+        ],
         ROOT,
     )
     with zipfile.ZipFile(out) as archive:
@@ -110,7 +119,7 @@ def test_file_the_pack_drops_is_reported_as_missing(tmp_path: Path) -> None:
     ]
 
 
-def test_file_only_in_the_unpacked_folder_is_reported_as_extra(
+def test_compare_reports_a_file_only_in_the_unpacked_folder_as_extra(
     tmp_path: Path,
 ) -> None:
     changed = tmp_path / "src"

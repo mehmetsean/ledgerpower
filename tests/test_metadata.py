@@ -57,9 +57,24 @@ def test_workflow_actions_are_pinned_to_full_hashes() -> None:
 def test_python_install_uses_hashes() -> None:
     make = (ROOT / "Makefile").read_text(encoding="utf-8")
     assert "--require-hashes -r requirements-dev.txt" in make
-    reqs = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
-    assert "--hash=sha256:" in reqs
-    assert "hatchling==1.33.0" in reqs
+    text = (ROOT / "requirements-dev.txt").read_text(encoding="utf-8")
+    blocks = re.findall(
+        r"(?m)^([A-Za-z0-9_.-]+)==(\S+) \\\n((?:    --hash=.*\n?)+)", text
+    )
+    pins = re.findall(r"(?m)^[A-Za-z0-9_.-]+==\S+", text)
+    assert len(blocks) == len(pins) > 10
+    assert all("--hash=sha256:" in b[2] for b in blocks)
+    names = {b[0].lower(): b[1] for b in blocks}
+    build = (ROOT / "requirements-build.in").read_text(encoding="utf-8")
+    for line in build.split():
+        name, _, version = line.partition("==")
+        assert name.lower() in names
+        if version:
+            assert names[name.lower()] == version
+    project = tomllib.loads((ROOT / "pyproject.toml").read_text(encoding="utf-8"))
+    for dep in project["project"]["optional-dependencies"]["dev"]:
+        name, _, version = dep.partition("==")
+        assert names[name.lower()] == version
 
 
 def test_solution_identity_is_the_documented_one() -> None:
