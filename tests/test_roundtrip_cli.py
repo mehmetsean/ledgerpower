@@ -37,6 +37,8 @@ def test_pack_writes_the_expected_zip_entries(tmp_path: Path) -> None:
     with zipfile.ZipFile(out) as archive:
         names = sorted(archive.namelist())
     assert names == [
+        "AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml",
+        "AppModules/tzk_ledgerpower/AppModule.xml",
         "[Content_Types].xml",
         "customizations.xml",
         "solution.xml",
@@ -50,8 +52,11 @@ def test_round_trip_of_the_shipped_solution_has_no_differences(tmp_path: Path) -
 def test_unpack_writes_every_source_file(tmp_path: Path) -> None:
     round_trip(ROOT, SOURCE, tmp_path)
     assert sorted(snapshot(tmp_path / "unpacked")) == [
+        "AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml",
+        "AppModules/tzk_ledgerpower/AppModule.xml",
         "Entities/tzk_approval/Entity.xml",
         "Entities/tzk_invoice/Entity.xml",
+        "Entities/tzk_invoice/SavedQueries/{f30a6faa-a780-5687-b383-b59ac72c732c}.xml",
         "Entities/tzk_vendor/Entity.xml",
         "Other/Customizations.xml",
         "Other/Relationships.xml",

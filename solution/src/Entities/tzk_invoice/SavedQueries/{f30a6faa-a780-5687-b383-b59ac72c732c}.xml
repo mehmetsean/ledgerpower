@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<savedqueries>
+  <savedquery>
+    <savedqueryid>{f30a6faa-a780-5687-b383-b59ac72c732c}</savedqueryid>
+    <IsCustomizable>1</IsCustomizable>
+    <CanBeDeleted>1</CanBeDeleted>
+    <isquickfindquery>0</isquickfindquery>
+    <isprivate>0</isprivate>
+    <isdefault>0</isdefault>
+    <querytype>0</querytype>
+    <returnedtypecode>tzk_invoice</returnedtypecode>
+    <IntroducedVersion>1.0.0.0</IntroducedVersion>
+    <LocalizedNames>
+      <LocalizedName description="Invoices by age" languagecode="1033" />
+    </LocalizedNames>
+    <layoutxml>
+      <grid name="resultset" jump="tzk_name" select="1" icon="1" preview="1">
+        <row name="result" id="tzk_invoiceid">
+          <cell name="tzk_name" width="150" />
+          <cell name="tzk_vendorname" width="200" />
+          <cell name="tzk_duedate" width="120" />
+          <cell name="tzk_amountcents" width="120" />
+        </row>
+      </grid>
+    </layoutxml>
+    <fetchxml>
+      <fetch version="1.0" mapping="logical">
+        <entity name="tzk_invoice">
+          <attribute name="tzk_name" />
+          <attribute name="tzk_vendorname" />
+          <attribute name="tzk_duedate" />
+          <attribute name="tzk_amountcents" />
+          <attribute name="tzk_invoiceid" />
+          <filter type="and">
+            <condition attribute="tzk_status" operator="ne" value="512900003" />
+          </filter>
+        </entity>
+      </fetch>
+    </fetchxml>
+    <controlDescriptions>
+      <controlDescription forControl="{e7a81278-8635-4d9e-8d4d-59480b391c5b}">
+        <customControl name="tzk_Tzk.AgingBuckets" formFactor="0">
+          <data-set name="invoices">
+            <property-set name="vendor" attribute="tzk_vendorname" />
+            <property-set name="dueDate" attribute="tzk_duedate" />
+            <property-set name="amountCents" attribute="tzk_amountcents" />
+          </data-set>
+        </customControl>
+      </controlDescription>
+    </controlDescriptions>
+  </savedquery>
+</savedqueries>
