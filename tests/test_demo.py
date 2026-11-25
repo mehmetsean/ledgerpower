@@ -5,7 +5,6 @@ from datetime import date
 from pathlib import Path
 
 import pytest
-from tools import build_demo
 from tools.build_demo import (
     AS_OF,
     DEFAULT_OUT,
@@ -278,7 +277,7 @@ def test_failed_move_keeps_the_old_file_and_leaves_no_temp(
     def refuse(*args: object, **kwargs: object) -> None:
         raise OSError("no")
 
-    monkeypatch.setattr(build_demo.os, "replace", refuse)
+    monkeypatch.setattr(os, "replace", refuse)
     with pytest.raises(SynthError, match=r"^a\.html: cannot write the file$"):
         write_page("new", out)
     assert out.read_text(encoding="utf-8") == "old"
