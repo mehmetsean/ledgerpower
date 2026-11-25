@@ -1,5 +1,3 @@
-"""Run the pinned Power Platform CLI."""
-
 import os
 import subprocess
 from collections.abc import Sequence

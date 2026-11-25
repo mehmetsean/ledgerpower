@@ -1,5 +1,3 @@
-"""Compare a solution source folder with the folder unpacked from its zip."""
-
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
