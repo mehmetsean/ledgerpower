@@ -10,7 +10,7 @@
           "constraints": {
             "tabIndex": 2,
             "clearText": false,
-            "required": "true"
+            "required": true
           }
         }
       }

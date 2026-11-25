@@ -474,7 +474,7 @@
           "type": "integer",
           "format": "int64",
           "minimum": 0,
-          "description": "Total (cents) in integer cents.",
+          "description": "Total in integer cents.",
           "x-ms-summary": "Total (cents)"
         }
       }
@@ -516,7 +516,7 @@
           "type": "integer",
           "format": "int64",
           "minimum": 0,
-          "description": "Open total (cents) in integer cents.",
+          "description": "Open total in integer cents.",
           "x-ms-summary": "Open total (cents)"
         }
       }

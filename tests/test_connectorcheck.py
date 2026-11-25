@@ -21,7 +21,7 @@ PROPERTIES = ROOT / "connector" / "apiProperties.json"
 NAME = "apiDefinition.swagger.json"
 PROPS = "apiProperties.json"
 
-Edit = Callable[[Any], None]
+Edit = Callable[[Any], object]
 
 
 def load(path: Path) -> Any:
@@ -46,6 +46,19 @@ def changed(path: Path, edit: Edit) -> bytes:
 
 def operation(doc: Any, path: str = "/invoices") -> Any:
     return doc["paths"][path]["get"]
+
+
+SHARED = {"in": "query", "name": "a", "type": "string", "x-ms-summary": "A"}
+BARE = {
+    "operationId": "bare",
+    "summary": "s",
+    "description": "d",
+    "responses": {"200": {"description": "d"}},
+}
+
+
+def answers(doc: Any) -> Any:
+    return operation(doc)["responses"]["200"]
 
 
 def query_header(doc: Any, **values: object) -> None:
@@ -225,8 +238,203 @@ DEFINITION_CASES: list[tuple[str, Edit, list[str]]] = [
         ["x-ms-summary"],
     ),
     (
-        "reference parameter needs none",
+        "reference to a shared parameter",
+        lambda d: (
+            d.update(parameters={"a": SHARED}),
+            operation(d)["parameters"].append({"$ref": "#/parameters/a"}),
+        ),
+        [],
+    ),
+    (
+        "reference to a missing parameter",
         lambda d: operation(d)["parameters"].append({"$ref": "#/parameters/a"}),
+        ["reference"],
+    ),
+    (
+        "reference to a parameter that is a reference",
+        lambda d: d.update(parameters={"a": {"$ref": "#/parameters/a"}}),
+        ["reference"],
+    ),
+    (
+        "parameter reference into another section",
+        lambda d: operation(d)["parameters"].append({"$ref": "#/definitions/Vendor"}),
+        ["reference"],
+    ),
+    (
+        "parameter reference with a sibling",
+        lambda d: (
+            d.update(parameters={"a": SHARED}),
+            operation(d)["parameters"].append(
+                {"$ref": "#/parameters/a", "x-ms-summary": "A"}
+            ),
+        ),
+        ["reference"],
+    ),
+    (
+        "reference that is a number",
+        lambda d: operation(d)["parameters"].append({"$ref": 1}),
+        ["reference"],
+    ),
+    (
+        "schema reference to a missing definition",
+        lambda d: answers(d).update(schema={"$ref": "#/definitions/Nothing"}),
+        ["reference"],
+    ),
+    (
+        "schema reference to another file",
+        lambda d: answers(d).update(schema={"$ref": "other.json#/definitions/Vendor"}),
+        ["reference"],
+    ),
+    (
+        "schema reference with a sibling",
+        lambda d: answers(d).update(
+            schema={"$ref": "#/definitions/Vendor", "type": "object"}
+        ),
+        ["reference"],
+    ),
+    (
+        "item reference to a missing definition",
+        lambda d: d["definitions"]["InvoiceList"]["properties"]["items"].update(
+            items={"$ref": "#/definitions/Nothing"}
+        ),
+        ["reference"],
+    ),
+    (
+        "reference to a shared response",
+        lambda d: (
+            d.update(responses={"r": {"description": "d"}}),
+            operation(d)["responses"].update({"200": {"$ref": "#/responses/r"}}),
+        ),
+        [],
+    ),
+    (
+        "reference to a missing response",
+        lambda d: operation(d)["responses"].update({"200": {"$ref": "#/responses/r"}}),
+        ["reference"],
+    ),
+    (
+        "response reference with a sibling",
+        lambda d: (
+            d.update(responses={"r": {"description": "d"}}),
+            operation(d)["responses"].update(
+                {"200": {"$ref": "#/responses/r", "description": "d"}}
+            ),
+        ),
+        ["reference"],
+    ),
+    (
+        "no responses",
+        lambda d: operation(d).pop("responses"),
+        ["connector-shape"],
+    ),
+    (
+        "empty responses",
+        lambda d: operation(d).update(responses={}),
+        ["connector-shape"],
+    ),
+    (
+        "responses that are a list",
+        lambda d: operation(d).update(responses=[]),
+        ["connector-shape"],
+    ),
+    (
+        "response that is a word",
+        lambda d: operation(d)["responses"].update({"200": "x"}),
+        ["connector-shape"],
+    ),
+    (
+        "response extension is fine",
+        lambda d: operation(d)["responses"].update({"x-note": "x"}),
+        [],
+    ),
+    (
+        "shared responses that are a list",
+        lambda d: d.update(responses=[]),
+        ["connector-shape"],
+    ),
+    (
+        "shared response that is a word",
+        lambda d: d.update(responses={"r": "x"}),
+        ["connector-shape"],
+    ),
+    (
+        "response headers that are a list",
+        lambda d: answers(d).update(headers=[]),
+        ["connector-shape"],
+    ),
+    (
+        "shared parameters that are a list",
+        lambda d: d.update(parameters=[]),
+        ["connector-shape"],
+    ),
+    (
+        "parameters that are null",
+        lambda d: operation(d).update(parameters=None),
+        ["connector-shape"],
+    ),
+    (
+        "header choices that are a word",
+        lambda d: query_header(d, name="X-A", enum="x"),
+        ["connector-shape"],
+    ),
+    (
+        "definitions that are a list",
+        lambda d: d.update(definitions=[], paths={"/a": {"get": BARE}}),
+        ["connector-shape"],
+    ),
+    (
+        "properties that are a list",
+        lambda d: d["definitions"].update(x={"properties": [{}]}),
+        ["connector-shape"],
+    ),
+    (
+        "items that are a list",
+        lambda d: d["definitions"].update(x={"items": [{"properties": {"a": {}}}]}),
+        ["connector-shape", "x-ms-summary"],
+    ),
+    (
+        "items that are a word",
+        lambda d: d["definitions"].update(x={"items": "y"}),
+        ["connector-shape"],
+    ),
+    (
+        "additional properties that are a word",
+        lambda d: d["definitions"].update(x={"additionalProperties": "y"}),
+        ["connector-shape"],
+    ),
+    (
+        "all of that is a word",
+        lambda d: d["definitions"].update(x={"allOf": "y"}),
+        ["connector-shape"],
+    ),
+    (
+        "path with only an unknown method",
+        lambda d: d["paths"].update({"/x": {"fetch": BARE}}),
+        ["connector-shape", "connector-shape"],
+    ),
+    (
+        "unknown key beside a method",
+        lambda d: d["paths"]["/aging"].update(GET=BARE),
+        ["connector-shape"],
+    ),
+    (
+        "empty path item",
+        lambda d: d["paths"].update({"/x": {}}),
+        ["connector-shape"],
+    ),
+    (
+        "empty path name",
+        lambda d: d["paths"].update({"": {"get": BARE}}),
+        ["connector-shape"],
+    ),
+    (
+        "only extensions in paths",
+        lambda d: d.update(paths={"x-note": "x"}),
+        ["connector-shape"],
+    ),
+    (
+        "path extension key is fine",
+        lambda d: d["paths"]["/aging"].update({"x-note": "x"}),
         [],
     ),
     (
@@ -310,66 +518,123 @@ def parameter(doc: Any) -> Any:
     return doc["properties"]["connectionParameters"]["api_key"]
 
 
-PROPERTY_CASES: list[tuple[str, Edit, list[str]]] = [
-    ("no properties", lambda d: d.pop("properties"), ["not an object"]),
-    (
-        "no connection parameters",
-        lambda d: d["properties"].pop("connectionParameters"),
-        ["exactly one entry"],
-    ),
-    (
-        "two connection parameters",
-        lambda d: d["properties"]["connectionParameters"].update(b={}),
-        ["exactly one entry"],
-    ),
-    (
-        "plain string type",
-        lambda d: parameter(d).update(type="string"),
-        ["securestring"],
-    ),
-    (
-        "left over placeholder",
-        lambda d: parameter(d)["uiDefinition"].update(
-            tooltip="REPLACE_ME_API_KEY_TOOLTIP"
+def constraints(doc: Any) -> Any:
+    return parameter(doc)["uiDefinition"]["constraints"]
+
+
+def properties(doc: Any) -> Any:
+    return doc["properties"]
+
+
+PROPERTIES_RULE = "properties-shape"
+PROPERTY_CASES: list[tuple[str, Edit, list[tuple[str, str]]]] = [
+    (name, edit, [(PROPERTIES_RULE, word) for word in words])
+    for name, edit, words in [
+        ("no properties", lambda d: d.pop("properties"), ["not an object"]),
+        (
+            "no connection parameters",
+            lambda d: properties(d).pop("connectionParameters"),
+            ["exactly one entry"],
         ),
-        ["uiDefinition tooltip"],
-    ),
-    (
-        "blank display name",
-        lambda d: parameter(d)["uiDefinition"].update(displayName=" "),
-        ["uiDefinition displayName"],
-    ),
-    (
-        "no description",
-        lambda d: parameter(d)["uiDefinition"].pop("description"),
-        ["uiDefinition description"],
-    ),
-    (
-        "short color",
-        lambda d: d["properties"].update(iconBrandColor="#fff"),
-        ["iconBrandColor"],
-    ),
-    (
-        "capabilities word",
-        lambda d: d["properties"].update(capabilities="x"),
-        ["capabilities"],
-    ),
-    (
-        "script operations word",
-        lambda d: d["properties"].update(scriptOperations="x"),
-        ["scriptOperations"],
-    ),
-    (
-        "script operations list is fine",
-        lambda d: d["properties"].update(scriptOperations=[]),
-        [],
-    ),
-    ("no publisher", lambda d: d["properties"].pop("publisher"), ["publisher"]),
-    (
-        "stack owner number",
-        lambda d: d["properties"].update(stackOwner=1),
-        ["stackOwner"],
-    ),
+        (
+            "two connection parameters",
+            lambda d: properties(d)["connectionParameters"].update(b={}),
+            ["exactly one entry"],
+        ),
+        (
+            "plain string type",
+            lambda d: parameter(d).update(type="string"),
+            ["securestring"],
+        ),
+        (
+            "left over placeholder",
+            lambda d: parameter(d)["uiDefinition"].update(
+                tooltip="REPLACE_ME_API_KEY_TOOLTIP"
+            ),
+            ["uiDefinition tooltip"],
+        ),
+        (
+            "blank display name",
+            lambda d: parameter(d)["uiDefinition"].update(displayName=" "),
+            ["uiDefinition displayName"],
+        ),
+        (
+            "no description",
+            lambda d: parameter(d)["uiDefinition"].pop("description"),
+            ["uiDefinition description"],
+        ),
+        (
+            "constraints that are a word",
+            lambda d: parameter(d)["uiDefinition"].update(constraints="x"),
+            ["constraints is not an object"],
+        ),
+        (
+            "clear text",
+            lambda d: constraints(d).update(clearText=True),
+            ["clearText is not false"],
+        ),
+        (
+            "clear text as a word",
+            lambda d: constraints(d).update(clearText="false"),
+            ["clearText is not false"],
+        ),
+        (
+            "required as text",
+            lambda d: constraints(d).update(required="true"),
+            ["required is not true or false"],
+        ),
+        (
+            "required as a number",
+            lambda d: constraints(d).update(required=1),
+            ["required is not true or false"],
+        ),
+        (
+            "no constraints",
+            lambda d: parameter(d)["uiDefinition"].pop("constraints"),
+            [],
+        ),
+        (
+            "short color",
+            lambda d: properties(d).update(iconBrandColor="#fff"),
+            ["iconBrandColor"],
+        ),
+        (
+            "capabilities word",
+            lambda d: properties(d).update(capabilities="x"),
+            ["capabilities"],
+        ),
+        (
+            "script operations word",
+            lambda d: properties(d).update(scriptOperations="x"),
+            ["scriptOperations"],
+        ),
+        (
+            "script operations list is fine",
+            lambda d: properties(d).update(scriptOperations=[]),
+            [],
+        ),
+        (
+            "script operations absent is fine",
+            lambda d: properties(d).pop("scriptOperations"),
+            [],
+        ),
+        ("no publisher", lambda d: properties(d).pop("publisher"), ["publisher"]),
+        (
+            "blank publisher",
+            lambda d: properties(d).update(publisher=" "),
+            ["publisher"],
+        ),
+        (
+            "empty stack owner",
+            lambda d: properties(d).update(stackOwner=""),
+            ["stackOwner"],
+        ),
+        (
+            "stack owner number",
+            lambda d: properties(d).update(stackOwner=1),
+            ["stackOwner"],
+        ),
+    ]
 ]
 
 
@@ -377,12 +642,12 @@ PROPERTY_CASES: list[tuple[str, Edit, list[str]]] = [
     ("edit", "words"),
     [pytest.param(e, w, id=n) for n, e, w in PROPERTY_CASES],
 )
-def test_properties_rules(tmp_path: Path, edit: Edit, words: list[str]) -> None:
+def test_properties_rules(
+    tmp_path: Path, edit: Edit, words: list[tuple[str, str]]
+) -> None:
     result = run(tmp_path, properties=changed(PROPERTIES, edit))
-    assert [(f.file, f.rule) for f in result] == [(PROPS, "properties-shape")] * len(
-        words
-    ), result
-    for finding, word in zip(result, words, strict=True):
+    assert [(f.file, f.rule) for f in result] == [(PROPS, r) for r, _ in words], result
+    for finding, (_, word) in zip(result, words, strict=True):
         assert word in finding.message
 
 
@@ -393,24 +658,24 @@ def test_message_names_the_operation(tmp_path: Path) -> None:
     ]
 
 
+BAD_JSON_CASES: list[tuple[bytes, str]] = [
+    (b"", "connector-json"),
+    (b"{", "connector-json"),
+    (b"\xff", "connector-json"),
+    ('{"a": 1}'.encode("utf-16"), "connector-json"),
+    (b'{"a": NaN}', "connector-json"),
+    (b'{"a": -Infinity}', "connector-json"),
+    (b'{"a": ' + b"9" * 5000 + b"}", "connector-json"),
+    (b"[" * 100_000, "connector-json"),
+    (b"[]", "connector-shape"),
+    (b'"text"', "connector-shape"),
+    (b'{"a": 1, "a": 2}', "connector-duplicate-key"),
+    (b'{"x": {"a": 1, "a": 1}}', "connector-duplicate-key"),
+]
+
+
 @pytest.mark.parametrize("which", ["definition", "properties"])
-@pytest.mark.parametrize(
-    ("data", "rule"),
-    [
-        (b"", "connector-json"),
-        (b"{", "connector-json"),
-        (b"\xff", "connector-json"),
-        ('{"a": 1}'.encode("utf-16"), "connector-json"),
-        (b'{"a": NaN}', "connector-json"),
-        (b'{"a": -Infinity}', "connector-json"),
-        (b'{"a": ' + b"9" * 5000 + b"}", "connector-json"),
-        (b"[" * 100_000, "connector-json"),
-        (b"[]", "connector-shape"),
-        (b'"text"', "connector-shape"),
-        (b'{"a": 1, "a": 2}', "connector-duplicate-key"),
-        (b'{"x": {"a": 1, "a": 1}}', "connector-duplicate-key"),
-    ],
-)
+@pytest.mark.parametrize(("data", "rule"), BAD_JSON_CASES)
 def test_bad_json_is_a_finding(
     tmp_path: Path, which: str, data: bytes, rule: str
 ) -> None:
@@ -433,20 +698,24 @@ def test_byte_order_mark_is_accepted(tmp_path: Path) -> None:
     assert result == []
 
 
+SIZE_RULE = "connector-size"
+FILE_RULE = "connector-file"
+
+
 def test_size_limit_edge(tmp_path: Path) -> None:
     body = DEFINITION.read_bytes().rstrip()
     under = body + b" " * (MAX_DEFINITION_BYTES - 1 - len(body))
     assert len(under) == 999_999
     assert run(tmp_path, definition=under) == []
     assert run(tmp_path, definition=under + b" ") == [
-        Finding(NAME, "connector-size", "the file is not under 1000000 bytes")
+        Finding(NAME, SIZE_RULE, "the file is not under 1000000 bytes")
     ]
 
 
 def test_file_over_the_read_cap_is_a_finding(tmp_path: Path) -> None:
     result = run(tmp_path, definition=b" " * (MAX_BYTES + 1))
     message = f"file is larger than {MAX_BYTES} bytes"
-    assert result == [Finding(NAME, "connector-file", message)]
+    assert result == [Finding(NAME, FILE_RULE, message)]
 
 
 def test_missing_link_and_pipe_are_findings(tmp_path: Path) -> None:
@@ -457,12 +726,12 @@ def test_missing_link_and_pipe_are_findings(tmp_path: Path) -> None:
     os.mkfifo(pipe)
     cannot = "cannot open the file (missing, a link or no access)"
     assert check_connector(gone, link) == [
-        Finding("gone.json", "connector-file", cannot),
-        Finding("link.json", "connector-file", cannot),
+        Finding("gone.json", FILE_RULE, cannot),
+        Finding("link.json", FILE_RULE, cannot),
     ]
     assert check_connector(pipe, tmp_path) == [
-        Finding("pipe.json", "connector-file", "not a regular file"),
-        Finding(tmp_path.name, "connector-file", "not a regular file"),
+        Finding("pipe.json", FILE_RULE, "not a regular file"),
+        Finding(tmp_path.name, FILE_RULE, "not a regular file"),
     ]
 
 
@@ -538,6 +807,11 @@ json_values = st.recursive(
                     "connectionParameters",
                     "uiDefinition",
                     "$ref",
+                    "additionalProperties",
+                    "constraints",
+                    "clearText",
+                    "required",
+                    "/a",
                     "x",
                 ]
             ),
@@ -640,6 +914,7 @@ def test_operation_rules_agree_with_a_plain_count(
             for key in ("operationId", "summary", "description")
             if row[key] is not None
         }
+        item["responses"] = {"200": {"description": "d"}}
         item["parameters"] = [
             {"in": "query", "name": f"q{i}"}
             | ({} if value is None else {"x-ms-summary": value})
@@ -666,9 +941,10 @@ def test_every_rule_has_a_negative_fixture() -> None:
         and re.fullmatch(r"[a-z-]+", node.args[0].value)
     }
     covered = {rule for _, _, want in DEFINITION_CASES for rule in want}
-    covered |= {"properties-shape", "connector-file", "connector-json"}
-    covered |= {"connector-size", "connector-duplicate-key"}
-    assert len(used) == 13
+    covered |= {rule for _, _, want in PROPERTY_CASES for rule, _ in want}
+    covered |= {rule for _, rule in BAD_JSON_CASES}
+    covered |= {SIZE_RULE, FILE_RULE}
+    assert used
     assert used == covered
 
 
