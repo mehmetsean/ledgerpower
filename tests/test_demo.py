@@ -311,3 +311,43 @@ def test_main_reports_a_missing_data_folder(
     )
     assert capsys.readouterr().out == "Error: ap_invoices.csv: cannot open the file\n"
     assert not (tmp_path / "a.html").exists()
+
+
+def test_partial_and_repeated_payments_close_an_invoice(tmp_path: Path) -> None:
+    data = tmp_path / "d"
+    data.mkdir()
+    (data / "ap_invoices.csv").write_text(
+        INVOICES + "A,2025-01-01,2025-02-01,1000\nB,2025-01-01,2025-02-01,2000\n",
+        encoding="utf-8",
+    )
+    (data / "ap_payments.csv").write_text(
+        "invoice_id,payment_date,amount_cents\nA,2025-01-10,1\nB,2025-01-11,500\nB,2025-01-12,500\n",
+        encoding="utf-8",
+    )
+    assert open_rows(data, date(2025, 1, 31)) == []
+
+
+def test_page_says_that_partial_payments_are_not_modeled(synth_dir: Path) -> None:
+    page = build_page(synth_dir)
+    assert "A payment closes the invoice whatever its amount" in page
+    assert "partial and repeated payments are not modeled" in page
+
+
+def test_page_names_the_data_tag_that_data_md_pins(synth_dir: Path) -> None:
+    from tools.build_demo import SYNTH_MONTHS, SYNTH_SEED, SYNTH_TAG
+
+    data_md = (DEFAULT_OUT.parent.parent / "DATA.md").read_text(encoding="utf-8")
+    assert f"tag {SYNTH_TAG}," in data_md
+    assert f"--seed {SYNTH_SEED} --months {SYNTH_MONTHS}" in data_md
+    assert (
+        f"synthbiz {SYNTH_TAG} (seed {SYNTH_SEED}, {SYNTH_MONTHS} months"
+        in build_page(synth_dir)
+    )
+
+
+def test_golden_totals_for_seed_42_on_30_june(synth_dir: Path) -> None:
+    rows = open_rows(synth_dir, date(2025, 6, 30))
+    from ledgerpower.aging import build_buckets
+
+    got = [(b.count, b.total_cents) for b in build_buckets(rows, date(2025, 6, 30))]
+    assert got == [(20, 6_158_164), (1, 75_776), (1, 386_607), (0, 0), (1, 414_775)]

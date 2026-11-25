@@ -155,11 +155,8 @@ def test_snapshot_error_text_is_escaped_and_cut(tmp_path: Path) -> None:
     name = "bad\x1b[31m" + "z" * 200
     write(tmp_path, name, b"x")
     (tmp_path / "ln").symlink_to(tmp_path / name)
-    with pytest.raises(RoundTripError) as info:
+    with pytest.raises(RoundTripError, match=f"^{re.escape('link not allowed: ln')}$"):
         snapshot(tmp_path)
-    message = str(info.value)
-    assert "\x1b" not in message
-    assert len(message) < 120
 
 
 def test_compare_equal_folders(tmp_path: Path) -> None:

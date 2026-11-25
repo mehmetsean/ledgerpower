@@ -13,6 +13,9 @@ MANIFEST = ROOT / "component" / "AgingBuckets" / "ControlManifest.Input.xml"
 CONTROL = "tzk_Tzk.AgingBuckets"
 ROLES = ["Ledgerpower Approver", "Ledgerpower Clerk", "Ledgerpower Reader"]
 TABLES = ["tzk_approval", "tzk_invoice", "tzk_vendor"]
+APP_ID = "{dfa4f00c-3c7e-5d9b-ac99-829b3953033b}"
+APP_FILE = "AppModules/tzk_ledgerpower/AppModule.xml"
+MAP_FILE = "AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml"
 
 
 def customizations(
@@ -32,8 +35,10 @@ def customizations(
     )
 
 
-def solution(root_type: str = "66", name: str = CONTROL) -> str:
+def solution(root_type: str = "66", name: str = CONTROL, app_id: str = APP_ID) -> str:
     item = f'<RootComponent type="{root_type}" schemaName="{name}" />'
+    if app_id:
+        item += f'<RootComponent type="80" id="{app_id}" />'
     return (
         "<ImportExportXml><SolutionManifest><RootComponents>"
         f"{item}</RootComponents></SolutionManifest></ImportExportXml>"
@@ -46,6 +51,8 @@ def make_zip(path: Path, skip: str = "", **parts: str) -> Path:
         "solution.xml": solution(),
         f"Controls/{CONTROL}/ControlManifest.xml": "<manifest />",
         f"Controls/{CONTROL}/bundle.js": "x",
+        APP_FILE: "<AppModule />",
+        MAP_FILE: "<AppModuleSiteMap />",
     }
     entries.update(parts)
     with zipfile.ZipFile(path, "w") as archive:
@@ -99,6 +106,30 @@ def test_component_file_missing_is_found(tmp_path: Path, name: str) -> None:
     entry = f"Controls/{CONTROL}/{name}"
     path = make_zip(tmp_path / "a.zip", skip=entry)
     assert run(path) == [f"entry {entry} is missing"]
+
+
+@pytest.mark.parametrize("entry", [APP_FILE, MAP_FILE])
+def test_app_file_missing_is_found(tmp_path: Path, entry: str) -> None:
+    path = make_zip(tmp_path / "a.zip", skip=entry)
+    assert run(path) == [f"entry {entry} is missing"]
+
+
+@pytest.mark.parametrize("app_id", ["", "{00000000-0000-0000-0000-000000000000}"])
+def test_app_root_component_must_match_the_source(tmp_path: Path, app_id: str) -> None:
+    path = make_zip(tmp_path / "a.zip", **{"solution.xml": solution(app_id=app_id)})
+    assert run(path) == ["the app modules are not the root components of the zip"]
+
+
+def test_bad_crc_in_an_entry_is_a_clean_problem(tmp_path: Path) -> None:
+    path = tmp_path / "a.zip"
+    with zipfile.ZipFile(path, "w", zipfile.ZIP_STORED) as archive:
+        archive.writestr(
+            "customizations.xml", "<ImportExportXml>ZZZZ</ImportExportXml>"
+        )
+    data = bytearray(path.read_bytes())
+    data[data.index(b"ZZZZ")] = ord("Y")
+    path.write_bytes(bytes(data))
+    assert run(path) == ["entry customizations.xml cannot be read"]
 
 
 def test_missing_customizations_is_found(tmp_path: Path) -> None:
@@ -176,3 +207,12 @@ def test_random_bytes_in_entries_never_raise(
         result = run(path)
     assert result
     assert all(isinstance(line, str) for line in result)
+
+
+def test_source_file_with_a_document_type_is_refused(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    (source / "Roles").mkdir(parents=True)
+    text = '<!DOCTYPE a [<!ENTITY x "y">]><Role name="r" />'
+    (source / "Roles" / "a.xml").write_text(text, encoding="utf-8")
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    assert result[-1] == "a role file in the source has a document type"

@@ -15,3 +15,5 @@
 - `tools/seed_approvals.py`, `ledgerpower.synthmap` (guarded CSV reader, placeholder users) and DATA.md with the pinned synthbiz commit.
 - `ledgerpower.aging`, a Python version of the age buckets checked against `tests/aging-cases.json`, and a first demo page, `demo/index.html`, built by `tools/build_demo.py`.
 - The license line in `component/package-lock.json` now matches `component/package.json`.
+- CI and `make check` run `make solution` and `make pack`. `make pack` builds the solution zip with `dotnet build`, so it needs NuGet network access and runs npm inside the build.
+- Review fixes: exact decimal check in `money.py`, app module checks in `zipcheck.py`, repeated role privileges are a finding, build output paths are skipped by the doc path test, demo text names the payment rule and the data tag.

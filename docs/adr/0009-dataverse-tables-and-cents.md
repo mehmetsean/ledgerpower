@@ -25,12 +25,14 @@ Roles (the rows are the data in `tools/gen_entities.py`; `tests/test_gen_entitie
 | Approver | read | read, write, append, append to | read, create, write, append, append to |
 | Reader | read | read | read |
 
+The approver has write on `tzk_invoice` on purpose: the planned flow is to set the invoice status after a decision. That right is not tested against a flow, because no flow exists yet.
+
 Read is at the organization level and the other privileges at the business unit level. No role has a delete privilege. The role privilege names (`prvReadtzk_invoice` and so on) and the levels are written by hand from the documented format; no tool in this repo compares them with an environment.
 
 Consequences:
 
 - The checker rules are named in the spec and each has a negative fixture in `tests/test_solutioncheck.py`. A role rule is checked against a plain count in a hypothesis test.
 - The app, site map and view are not read by the checker. `tests/test_app_files.py` ties them to the table files and to the component manifest.
-- The conversion between the two money columns is `src/ledgerpower/money.py`. `tests/test_money.py` runs a round trip for every value from 0 to the maximum, and a test reads the column maximum from `Entity.xml`.
+- The conversion between the two money columns is `src/ledgerpower/money.py`. `tests/test_money.py` runs a hypothesis round trip on random values from 0 to the maximum and checks the pairs 0, 1, 99, 100, 12345 and 2147483647 by hand, and a test reads the column maximum from `Entity.xml`.
 - The approval flow is planned to write `tzk_approval` rows under its own connection, so the clerk role needs no write right there. That part is not built.
 - The relationships are written in the layout that `pac solution unpack` wrote when it unpacked a pack of these files (a stub list in `Other/Relationships.xml` and the definitions in a file named after the referenced table). `tests/test_roundtrip_cli.py` runs that round trip. Whether an environment accepts the files is not known.

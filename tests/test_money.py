@@ -69,3 +69,38 @@ def test_wrong_types_are_refused() -> None:
         amount_to_cents(cast(Any, 1.5))
     with pytest.raises(MoneyError, match=exact("cents must be from 0 to 2147483647")):
         cents_to_amount(-1)
+
+
+@pytest.mark.parametrize(
+    ("cents", "text"),
+    [
+        (0, "0.00"),
+        (1, "0.01"),
+        (99, "0.99"),
+        (100, "1.00"),
+        (12_345, "123.45"),
+        (2_147_483_647, "21474836.47"),
+    ],
+)
+def test_literal_pairs_both_ways(cents: int, text: str) -> None:
+    assert str(cents_to_amount(cents)) == text
+    assert amount_to_cents(Decimal(text)) == cents
+
+
+def test_digits_beyond_the_decimal_context_are_not_lost() -> None:
+    long_tail = Decimal("0.010000000000000000000000000000001")
+    assert len(long_tail.as_tuple().digits) > 28
+    with pytest.raises(
+        MoneyError, match=exact("amount has more than two decimal places")
+    ):
+        amount_to_cents(long_tail)
+    padded = Decimal("0." + "01" + "0" * 40)
+    assert amount_to_cents(padded) == 1
+    assert amount_to_cents(Decimal("21474836.47" + "0" * 40)) == MAX_CENTS
+    assert amount_to_cents(Decimal("-0.00")) == 0
+    assert amount_to_cents(Decimal("0E-999")) == 0
+
+
+def test_too_many_digits_are_out_of_range() -> None:
+    with pytest.raises(MoneyError, match=exact("amount is out of range")):
+        amount_to_cents(Decimal("1" * 1001))

@@ -54,3 +54,6 @@ files = ["src", "tests", "tools"]
 [[tool.mypy.overrides]]
 module = "synthbiz.*"
 ignore_missing_imports = true
+
+[tool.coverage.report]
+exclude_also = ["if __name__ == .__main__.:"]

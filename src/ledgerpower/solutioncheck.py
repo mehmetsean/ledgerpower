@@ -314,6 +314,7 @@ class Checker:
             word = role.name.split()[-1].lower()
             found.add(word)
             touched: set[str] = set()
+            repeated: set[str] = set()
             for name, level, file in role.privileges:
                 match = PRIVILEGE_PATTERN.fullmatch(name)
                 if match is None or match.group(2) not in known or level not in LEVELS:
@@ -324,6 +325,9 @@ class Checker:
                     )
                     continue
                 verb, table = match.group(1), match.group(2)
+                if name in repeated:
+                    self.add(file, "role-privilege", f"privilege {clean(name)} repeats")
+                repeated.add(name)
                 touched.add(table)
                 self.check_privilege(role, word, verb, table, level)
             for table in sorted(known - touched):

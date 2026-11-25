@@ -33,6 +33,7 @@ ROOT_FILES = (
     "DATA.md",
 )
 GLOBS = ("*", "<")
+BUILD_OUTPUT = ("solution/bin/", "solution/obj/", "component/out/", "component/obj/")
 PLANNED = {"spec.md"}
 
 
@@ -67,7 +68,7 @@ def test_every_named_path_exists() -> None:
         if doc.name in PLANNED:
             continue
         for token in re.findall(r"`([^`\s]+)`", read(doc)):
-            if any(c in token for c in GLOBS):
+            if any(c in token for c in GLOBS) or token.startswith(BUILD_OUTPUT):
                 continue
             if token.startswith(PATH_PREFIXES) or token in ROOT_FILES:
                 found += 1

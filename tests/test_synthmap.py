@@ -101,13 +101,10 @@ def test_field_over_the_csv_limit(tmp_path: Path) -> None:
 
 def test_hostile_file_name_is_escaped(tmp_path: Path) -> None:
     name = "bad\x1b[31m\u202e" + "x" * 200 + ".csv"
-    with pytest.raises(SynthError) as info:
+    shown = ("bad\\x1b[31m\\u202e" + "x" * 200)[:80]
+    message = f"{shown}: cannot open the file"
+    with pytest.raises(SynthError, match=f"^{re.escape(message)}$"):
         read_rows(tmp_path / name, ("id",))
-    text = str(info.value)
-    assert text.isascii()
-    assert text.isprintable()
-    assert "\\x1b" in text
-    assert len(text) <= 80 + len(": cannot open the file")
 
 
 @pytest.mark.parametrize(
@@ -150,9 +147,9 @@ def test_bad_roles(role: str, shown: str) -> None:
 
 
 def test_bad_role_echo_is_escaped() -> None:
-    with pytest.raises(SynthError) as info:
+    message = "role id a\\x1b\\u202e is not a synthbiz role id"
+    with pytest.raises(SynthError, match=f"^{re.escape(message)}$"):
         placeholder_user("a\x1b\u202e")
-    assert str(info.value) == "role id a\\x1b\\u202e is not a synthbiz role id"
 
 
 @settings(max_examples=80, deadline=None)
@@ -171,3 +168,15 @@ def test_random_text_gives_rows_or_a_clean_error(text: str) -> None:
         else:
             event("rows")
             assert all("id" in r for r in rows)
+
+
+def test_read_failure_in_the_middle_is_a_clean_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    path = write(tmp_path, "id\n1\n")
+
+    def fail(fd: int, size: int) -> bytes:
+        raise OSError("boom")
+
+    monkeypatch.setattr(os, "read", fail)
+    fails(path, ("id",), "a.csv: cannot read the file")

@@ -9,7 +9,7 @@ from hypothesis import HealthCheck, event, given, settings
 from hypothesis import strategies as st
 from tools.gen_entities import expected
 
-from ledgerpower.solutioncheck import MAX_BYTES, Finding, check_solution, main
+from ledgerpower.solutioncheck import MAX_BYTES, Checker, Finding, check_solution, main
 from tests.solution_support import (
     APPROVER,
     CLERK,
@@ -207,10 +207,10 @@ ROLE_CASES = [
     ),
     pytest.param(
         APPROVER,
-        "prvWritetzk_invoice",
+        "prvAssigntzk_invoice",
         "Basic",
         [],
-        id="approver may write an invoice",
+        id="approver may assign an invoice",
     ),
     pytest.param(
         READER,
@@ -225,6 +225,13 @@ ROLE_CASES = [
         "Global",
         [(READER, "role-privilege")],
         id="privilege on a table outside the solution",
+    ),
+    pytest.param(
+        READER,
+        "prvReadtzk_vendor",
+        "Basic",
+        [(READER, "role-privilege")],
+        id="repeated privilege",
     ),
     pytest.param(
         READER,
@@ -540,6 +547,7 @@ privileges = st.lists(
         st.sampled_from(["Basic", "Local", "Deep", "Global"]),
     ),
     max_size=12,
+    unique_by=lambda row: (row[0], row[1]),
 )
 
 
@@ -587,3 +595,46 @@ def test_role_rules_match_a_naive_count(
         want += naive_expected(word, rows)
     event(f"findings: {sum(want.values()) > 0}")
     assert result == want
+
+
+def test_stray_files_are_ignored(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / "Entities" / "notes.txt").write_text("x", encoding="utf-8")
+    (root / "Roles" / "notes.txt").write_text("x", encoding="utf-8")
+    (root / "Other" / "Relationships" / "notes.txt").write_text("x", encoding="utf-8")
+    assert check_solution(root) == []
+
+
+def test_role_kind_comes_from_the_last_word_of_the_name(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    edit(root, READER, 'name="Ledgerpower Reader"', 'name="Ledgerpower Reader Plus"')
+    assert check_solution(root) == [
+        Finding("Roles", "role-missing", "no role named for reader")
+    ]
+    edit(root, READER, 'name="Ledgerpower Reader Plus"', 'name="Ledgerpower Clerk"')
+    assert sorted(found(root)) == [("Roles", "role-missing"), (READER, "name-unique")]
+
+
+def test_read_failure_in_the_middle_is_a_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = copy_solution(tmp_path / "s")
+
+    def fail(fd: int, size: int) -> bytes:
+        raise OSError("boom")
+
+    monkeypatch.setattr(os, "read", fail)
+    result = check_solution(root)
+    assert Finding(READER, "file", "cannot read the file") in result
+
+
+def test_listing_failure_is_a_finding(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = copy_solution(tmp_path / "s")
+
+    def fail(self: Checker) -> None:
+        raise OSError("boom")
+
+    monkeypatch.setattr(Checker, "read_tables", fail)
+    assert check_solution(root) == [Finding("", "file", "folder could not be read")]

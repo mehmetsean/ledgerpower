@@ -5,6 +5,7 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ledgerpower.pac import clean
+from ledgerpower.solutioncheck import ReadError, read_bytes
 
 MAX_ENTRY_BYTES = 5_000_000
 PARSE_ERRORS = (ET.ParseError, ValueError, LookupError, RecursionError)
@@ -42,21 +43,38 @@ def source_tables(source: Path) -> list[str]:
     return sorted(p.parent.name for p in (source / "Entities").glob("*/Entity.xml"))
 
 
+def parse_source(path: Path, what: str) -> ET.Element:
+    try:
+        data = read_bytes(path)
+        if b"<!DOCTYPE" in data or b"<!ENTITY" in data:
+            raise ZipCheckError(f"{what} has a document type")
+        return ET.fromstring(data)
+    except (ReadError, *PARSE_ERRORS):
+        raise ZipCheckError(f"{what} cannot be read") from None
+
+
 def source_roles(source: Path) -> list[str]:
     names = []
     for path in (source / "Roles").glob("*.xml"):
-        try:
-            names.append(ET.fromstring(path.read_bytes()).get("name", ""))
-        except (OSError, *PARSE_ERRORS):
-            raise ZipCheckError("a role file in the source cannot be read") from None
+        names.append(parse_source(path, "a role file in the source").get("name", ""))
     return sorted(names)
 
 
+def source_apps(source: Path) -> list[tuple[str, str]]:
+    found = []
+    for path in (source / "AppModules").glob("*/AppModule.xml"):
+        root = parse_source(path, "an app module file in the source")
+        found.append((path.parent.name, root.findtext("AppModuleId") or ""))
+    return sorted(found)
+
+
+def source_site_maps(source: Path) -> list[str]:
+    folder = source / "AppModuleSiteMaps"
+    return sorted(p.parent.name for p in folder.glob("*/AppModuleSiteMap.xml"))
+
+
 def control_name(manifest: Path, prefix: str) -> str:
-    try:
-        node = ET.fromstring(manifest.read_bytes()).find("control")
-    except (OSError, *PARSE_ERRORS):
-        raise ZipCheckError("the component manifest cannot be read") from None
+    node = parse_source(manifest, "the component manifest").find("control")
     if node is None:
         raise ZipCheckError("the component manifest has no control")
     return f"{prefix}_{node.get('namespace')}.{node.get('constructor')}"
@@ -92,6 +110,22 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
                 control
             ]:
                 problems.append("the component is not a root component")
+            apps = source_apps(source)
+            names = set(archive.namelist())
+            for folder, _ in apps:
+                entry = f"AppModules/{folder}/AppModule.xml"
+                if entry not in names:
+                    problems.append(f"entry {entry} is missing")
+            for folder in source_site_maps(source):
+                entry = f"AppModuleSiteMaps/{folder}/AppModuleSiteMap.xml"
+                if entry not in names:
+                    problems.append(f"entry {entry} is missing")
+            wanted = sorted(app_id for _, app_id in apps)
+            found = sorted(r.get("id", "") for r in roots if r.get("type") == "80")
+            if found != wanted:
+                problems.append(
+                    "the app modules are not the root components of the zip"
+                )
             for name in ("ControlManifest.xml", "bundle.js"):
                 read_entry(archive, f"Controls/{control}/{name}")
         except ZipCheckError as error:

@@ -184,13 +184,23 @@ class Failing:
         raise self.error
 
 
-@pytest.mark.parametrize("error", [OSError("disk"), KeyboardInterrupt()])
+@pytest.mark.parametrize(
+    ("error", "kind", "text"),
+    [
+        (OSError("disk"), SynthError, "a.csv: cannot write the file"),
+        (KeyboardInterrupt("stop"), KeyboardInterrupt, "stop"),
+    ],
+)
 def test_failed_write_leaves_no_file(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: BaseException
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    error: BaseException,
+    kind: type[BaseException],
+    text: str,
 ) -> None:
     monkeypatch.setattr(csv, "writer", lambda *a, **k: Failing(error))
     out = tmp_path / "a.csv"
-    with pytest.raises((SynthError, KeyboardInterrupt)):
+    with pytest.raises(kind, match=f"^{re.escape(text)}$"):
         write_csv([], out)
     assert not out.exists()
 
@@ -252,7 +262,7 @@ def test_main_keeps_an_existing_output(
     "seed", ["x", "-1", "2147483648", "", "1_0", "\uff11", "1" * 11]
 )
 def test_bad_seeds_are_usage_errors(tmp_path: Path, seed: str) -> None:
-    with pytest.raises(SystemExit) as info:
+    with pytest.raises(SystemExit, match=f"^{re.escape('2')}$") as info:
         main(["--data", str(tmp_path), "--out", str(tmp_path / "o"), "--seed", seed])
     assert info.value.code == 2
 
@@ -265,7 +275,7 @@ def test_seed_edges_are_accepted(tmp_path: Path, seed: str) -> None:
 
 
 def test_unknown_option_is_a_usage_error() -> None:
-    with pytest.raises(SystemExit) as info:
+    with pytest.raises(SystemExit, match=f"^{re.escape('2')}$") as info:
         main(["--nope"])
     assert info.value.code == 2
 
@@ -340,3 +350,20 @@ def test_random_text_in_the_data_folder_gives_a_clean_error(text: str) -> None:
         (data / "labels.csv").write_text(LABELS, encoding="utf-8")
         code = main(["--data", str(data), "--out", str(Path(folder) / "o.csv")])
     assert code in (0, 1)
+
+
+def test_planted_same_person_row_through_the_cli(tmp_path: Path) -> None:
+    data = make_data(
+        tmp_path / "d",
+        HEAD
+        + "A1,2025-01-02,AP_CLERK_1,AP_CLERK_1\n"
+        + "A2,2025-01-02,AP_CLERK_1,AP_MANAGER_1\n",
+        LABELS,
+    )
+    out = tmp_path / "o.csv"
+    assert main(["--data", str(data), "--out", str(out)]) == 0
+    rows = read_rows(out, HEADER)
+    assert [(r["invoice_id"], r["decision"], r["label"]) for r in rows] == [
+        ("A1", "Approved", "same_person"),
+        ("A2", "Approved", ""),
+    ]

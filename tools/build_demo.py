@@ -12,6 +12,10 @@ from ledgerpower.pac import clean
 from ledgerpower.synthmap import SynthError, read_rows
 
 ROOT = Path(__file__).resolve().parent.parent
+SYNTH_TAG = "v0.3.0"
+SYNTH_SEED = 42
+SYNTH_MONTHS = 12
+SYNTH_SIZE = "small"
 DEFAULT_OUT = ROOT / "demo" / "index.html"
 AS_OF = (date(2025, 3, 31), date(2025, 6, 30), date(2025, 9, 30), date(2025, 12, 31))
 NOTICE = (
@@ -163,14 +167,16 @@ def build_page(data: Path) -> str:
         "<title>ledgerpower: open invoices by age (synthetic data)</title>\n"
         f"<style>\n{STYLE}</style>\n</head>\n<body>\n<main>\n"
         "<h1>Open invoices by age</h1>\n"
-        '<p class="note">Synthetic data from synthbiz v0.3.0 (seed 42, 12 months, '
-        "small size). No real company, vendor or person is shown.</p>\n"
+        f'<p class="note">Synthetic data from synthbiz {SYNTH_TAG} (seed {SYNTH_SEED}, '
+        f"{SYNTH_MONTHS} months, {SYNTH_SIZE} size). "
+        "No real company, vendor or person is shown.</p>\n"
         '<p class="note">The five age groups use the same edges as the AgingBuckets '
         "component: not yet due, 1 to 30, 31 to 60, 61 to 90 and over 90 days late. "
         "The totals on this page are computed by a Python version of that logic that "
         "is checked against the same case file. The built component is not mounted "
         "on this page. An invoice counts as open on a date when it is dated on or "
-        "before that date and has no payment dated on or before it.</p>\n"
+        "before that date and has any payment dated on or before it. A payment closes the invoice "
+        "whatever its amount, so partial and repeated payments are not modeled.</p>\n"
         + "\n".join(parts)
         + f'\n<p class="note">{html.escape(DISCLAIMER)}</p>\n'
         f'<p class="note">{html.escape(NOTICE)}</p>\n'
@@ -205,7 +211,15 @@ def generated_page() -> str:
     with tempfile.TemporaryDirectory() as folder:
         data = Path(folder)
         write_dataset(
-            generate(Params(seed=42, months=12, size="small", anomaly_rate=0.02)), data
+            generate(
+                Params(
+                    seed=SYNTH_SEED,
+                    months=SYNTH_MONTHS,
+                    size=SYNTH_SIZE,
+                    anomaly_rate=0.02,
+                )
+            ),
+            data,
         )
         return build_page(data)
 

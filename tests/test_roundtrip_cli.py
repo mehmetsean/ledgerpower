@@ -1,3 +1,4 @@
+import re
 import shutil
 import zipfile
 from pathlib import Path
@@ -96,7 +97,9 @@ def test_round_trip_sees_a_changed_source_file(tmp_path: Path) -> None:
 def test_pack_of_an_empty_folder_is_a_clean_error(tmp_path: Path) -> None:
     empty = tmp_path / "empty"
     empty.mkdir()
-    with pytest.raises(PacError) as caught:
+    prefix = re.escape("command failed with exit code 1: ")
+    tail = re.escape("empty/Other/Customizations.xml'.")
+    with pytest.raises(PacError, match=f"^{prefix}.*{tail}$"):
         run_pac(
             [
                 "solution",
@@ -108,9 +111,6 @@ def test_pack_of_an_empty_folder_is_a_clean_error(tmp_path: Path) -> None:
             ],
             ROOT,
         )
-    message = str(caught.value)
-    assert message.startswith("command failed with exit code 1: ")
-    assert message.endswith("Other/Customizations.xml'.")
 
 
 def test_unmanaged_pack_type_turns_managed_from_2_into_0(tmp_path: Path) -> None:

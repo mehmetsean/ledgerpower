@@ -3,7 +3,16 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 import pytest
-from tools.gen_entities import expected, main, problems, write_file
+from tools.gen_entities import (
+    TABLES,
+    Column,
+    expected,
+    kind_parts,
+    listed,
+    main,
+    problems,
+    write_file,
+)
 
 from tests.solution_support import (
     APPROVER,
@@ -193,3 +202,22 @@ def test_relationships_restrict_delete() -> None:
             total += 1
             assert item.findtext("CascadeDelete") == "Restrict"
     assert total == 2
+
+
+def test_unknown_column_kind_is_refused() -> None:
+    table = TABLES[0]
+    column = Column("tzk_x", "weird", "X")
+    with pytest.raises(ValueError, match=re.escape("unknown column kind weird")):
+        kind_parts(table, column)
+
+
+def test_check_on_an_empty_folder_lists_every_file_as_missing(tmp_path: Path) -> None:
+    found = problems(tmp_path)
+    assert found == [f"missing: {name}" for name in expected()]
+    assert len(found) == 9
+
+
+def test_listed_ignores_a_relationships_folder_that_is_a_file(tmp_path: Path) -> None:
+    (tmp_path / "Other").mkdir()
+    (tmp_path / "Other" / "Relationships").write_text("x", encoding="utf-8")
+    assert listed(tmp_path) == set()

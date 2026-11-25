@@ -1,6 +1,6 @@
 # ledgerpower spec (v0.1)
 
-Status: v0.1 is in progress. Built: the repository scaffold, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, docs/local-limits.md, the `AgingBuckets` code component, the Dataverse tables, relationships and roles with the script that writes them, a minimal model-driven app with an invoice view that binds the component, the solution file checker, the packed zip check, the seeded approvals tool, a Python version of the age buckets, and a first demo page. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
+Status: v0.1 is in progress. Built: the repository scaffold, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, docs/local-limits.md, the `AgingBuckets` code component, the Dataverse tables, relationships and roles with the script that writes them, a minimal model-driven app with an invoice view that binds the component, the solution file checker, the packed zip check, the seeded approvals tool, a Python version of the age buckets, and a first demo page that uses a Python port of the bucket logic, not the mounted component bundle. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
 
 ## Problem
 
@@ -212,7 +212,9 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 ## Honest limits
 
 - Nothing has been imported into Power Platform. A zip that packs can still fail on import; the documentation says so.
-- The round trip test runs only on the empty scaffold that `pac solution init` writes. No table, role, flow or component file has been through it.
+- The round trip test runs on every file in `solution/src` (tables, relationships, roles, app module, site map and view). No flow file exists yet, and the component is added by the project file at build time, so it is not part of the round trip.
+- `pac solution pack` and `dotnet build` print that the app module root component is "not defined in customizations". The zip holds the app files and `zipcheck.py` checks that they and the root component are present, but the cause of the warning is not known, so an import may drop the app.
+- A payment of any amount closes an invoice in the demo page; partial payments are not modeled.
 - The table, role, app and view files are written by a script or by hand from the documented formats and from the layout that `pac solution unpack` wrote on a round trip, not exported from an environment. Field names the service adds on export may be missing. The flow files are planned to be written the same way.
 - The element that binds the component to the invoice view was written from our reading of the format. No local tool reads it, so an import may refuse it or ignore it.
 - The flow simulator and the validators are planned to be our reading of the documentation. If the service differs, the tests are planned to still pass.
