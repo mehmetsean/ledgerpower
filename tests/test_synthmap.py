@@ -1,5 +1,6 @@
 import os
 import re
+from datetime import date
 from pathlib import Path
 
 import pytest
@@ -7,7 +8,7 @@ from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
 from ledgerpower import synthmap
-from ledgerpower.synthmap import SynthError, placeholder_user, read_rows
+from ledgerpower.synthmap import SynthError, parse_date, placeholder_user, read_rows
 
 
 def write(tmp_path: Path, text: str | bytes, name: str = "a.csv") -> Path:
@@ -180,3 +181,46 @@ def test_read_failure_in_the_middle_is_a_clean_error(
 
     monkeypatch.setattr(os, "read", fail)
     fails(path, ("id",), "a.csv: cannot read the file")
+
+
+def test_byte_order_mark_is_dropped(tmp_path: Path) -> None:
+    path = write(tmp_path, b"\xef\xbb\xbfid,x\n1,2\n")
+    assert read_rows(path, ("id",)) == [{"id": "1", "x": "2"}]
+
+
+@pytest.mark.parametrize("tail", ["\n", "\n\n", "\r\n\r\n"])
+def test_blank_lines_at_the_end_are_skipped(tmp_path: Path, tail: str) -> None:
+    path = write(tmp_path, "id\n1\n2" + tail)
+    assert read_rows(path, ("id",)) == [{"id": "1"}, {"id": "2"}]
+
+
+def test_blank_line_before_a_row_is_an_error(tmp_path: Path) -> None:
+    fails(write(tmp_path, "id\n1\n\n\n2\n"), ("id",), "a.csv: row 3 is blank")
+
+
+def test_cells_and_header_are_stripped(tmp_path: Path) -> None:
+    path = write(tmp_path, " id ,x\n AP_CLERK_1 ,\t2\n")
+    assert read_rows(path, ("id",)) == [{"id": "AP_CLERK_1", "x": "2"}]
+
+
+def test_dates_by_hand() -> None:
+    assert parse_date("2025-01-02", "d") == date(2025, 1, 2)
+    assert parse_date("0001-01-01", "d") == date(1, 1, 1)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "20250102",
+        "2025-W01-1",
+        "2025-01-02T00:00",
+        "2025-1-2",
+        "2025-02-30",
+        "\uff12025-01-02",
+        " 2025-01-02",
+        "",
+    ],
+)
+def test_other_date_forms_are_refused(text: str) -> None:
+    with pytest.raises(SynthError, match=f"^{re.escape('d is not a date')}$"):
+        parse_date(text, "d")

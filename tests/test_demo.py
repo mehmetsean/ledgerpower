@@ -17,6 +17,7 @@ from tools.build_demo import (
 )
 
 from ledgerpower.aging import Bucket
+from ledgerpower.money import MAX_CENTS
 from ledgerpower.synthmap import SynthError
 
 
@@ -85,6 +86,7 @@ def test_invoice_dated_after_the_day_is_not_open(tmp_path: Path) -> None:
     [
         ("A,2025-13-01,2025-02-01,1\n", "", "invoice_date is not a date"),
         ("A,2025-01-01,nope,1\n", "", "due_date is not a date"),
+        ("A,2025-01-01,20250201,1\n", "", "due_date is not a date"),
         (
             "A,2025-01-01,2025-02-01,-5\n",
             "",
@@ -116,9 +118,21 @@ def test_bad_values_are_clean_errors(
         open_rows(data, date(2025, 12, 31))
 
 
-def test_twelve_digit_cents_are_accepted(tmp_path: Path) -> None:
-    data = folder(tmp_path, "A,2025-01-01,2025-02-01," + "9" * 12 + "\n", "")
-    assert open_rows(data, date(2025, 1, 2)) == [(date(2025, 2, 1), 10**12 - 1)]
+def test_cents_stop_at_the_column_maximum(tmp_path: Path) -> None:
+    (tmp_path / "b").mkdir()
+    (tmp_path / "c").mkdir()
+    data = folder(tmp_path, f"A,2025-01-01,2025-02-01,{MAX_CENTS}\n", "")
+    assert open_rows(data, date(2025, 1, 2)) == [(date(2025, 2, 1), 2147483647)]
+    data = folder(tmp_path / "b", f"A,2025-01-01,2025-02-01,{MAX_CENTS + 1}\n", "")
+    with pytest.raises(
+        SynthError, match=exact("amount_cents is larger than 2147483647")
+    ):
+        open_rows(data, date(2025, 1, 2))
+    data = folder(tmp_path / "c", "A,2025-01-01,2025-02-01,99999999999\n", "")
+    with pytest.raises(
+        SynthError, match=exact("amount_cents is not a whole number of cents")
+    ):
+        open_rows(data, date(2025, 1, 2))
 
 
 def test_section_by_hand() -> None:

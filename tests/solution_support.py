@@ -11,6 +11,7 @@ INVOICE = "Entities/tzk_invoice/Entity.xml"
 APPROVAL = "Entities/tzk_approval/Entity.xml"
 VENDOR_LINKS = "Other/Relationships/tzk_vendor.xml"
 STUBS = "Other/Relationships.xml"
+APP = "AppModules/tzk_ledgerpower/AppModule.xml"
 
 
 def copy_solution(target: Path) -> Path:

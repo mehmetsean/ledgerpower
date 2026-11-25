@@ -38,6 +38,17 @@ def test_the_maximum_is_the_column_maximum_and_is_reached() -> None:
         cents_to_amount(MAX_CENTS + 1)
 
 
+def test_amount_and_cents_columns_have_the_same_limits() -> None:
+    columns = attributes(INVOICE)
+    amount = columns["tzk_amount"]
+    cents = columns["tzk_amountcents"]
+    assert amount.findtext("MaxValue") == "21474836.47"
+    assert cents.findtext("MaxValue") == "2147483647"
+    assert amount.findtext("MinValue") == cents.findtext("MinValue") == "0"
+    top = Decimal(amount.findtext("MaxValue") or "")
+    assert amount_to_cents(top) == int(cents.findtext("MaxValue") or "")
+
+
 @given(st.integers(min_value=0, max_value=MAX_CENTS))
 def test_cents_survive_a_round_trip(cents: int) -> None:
     amount = cents_to_amount(cents)

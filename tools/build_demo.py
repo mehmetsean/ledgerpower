@@ -8,8 +8,9 @@ from datetime import date
 from pathlib import Path
 
 from ledgerpower.aging import Bucket, build_buckets
+from ledgerpower.money import MAX_CENTS
 from ledgerpower.pac import clean
-from ledgerpower.synthmap import SynthError, read_rows
+from ledgerpower.synthmap import SynthError, parse_date, read_rows
 
 ROOT = Path(__file__).resolve().parent.parent
 SYNTH_TAG = "v0.3.0"
@@ -95,17 +96,13 @@ def format_cents(cents: int) -> str:
     return f"{sign}{whole:,}.{rest:02d}"
 
 
-def parse_day(text: str, what: str) -> date:
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        raise SynthError(f"{what} is not a date") from None
-
-
 def parse_cents(text: str, what: str) -> int:
-    if not text.isascii() or not text.isdigit() or len(text) > 12:
+    if not text.isascii() or not text.isdigit() or len(text) > len(str(MAX_CENTS)):
         raise SynthError(f"{what} is not a whole number of cents")
-    return int(text)
+    value = int(text)
+    if value > MAX_CENTS:
+        raise SynthError(f"{what} is larger than {MAX_CENTS}")
+    return value
 
 
 def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
@@ -117,15 +114,15 @@ def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
     paid = {
         p["invoice_id"]
         for p in payments
-        if parse_day(p["payment_date"], "payment_date") <= as_of
+        if parse_date(p["payment_date"], "payment_date") <= as_of
     }
     rows = []
     for row in invoices:
-        if parse_day(row["invoice_date"], "invoice_date") > as_of:
+        if parse_date(row["invoice_date"], "invoice_date") > as_of:
             continue
         if row["invoice_id"] in paid:
             continue
-        due = parse_day(row["due_date"], "due_date")
+        due = parse_date(row["due_date"], "due_date")
         rows.append((due, parse_cents(row["amount_cents"], "amount_cents")))
     return rows
 

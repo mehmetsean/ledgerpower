@@ -11,6 +11,7 @@ from tools.gen_entities import expected
 
 from ledgerpower.solutioncheck import MAX_BYTES, Checker, Finding, check_solution, main
 from tests.solution_support import (
+    APP,
     APPROVER,
     CLERK,
     INVOICE,
@@ -24,7 +25,9 @@ from tests.solution_support import (
     edit,
 )
 
-READ_FILES = sorted(expected())
+READ_FILES = sorted([*expected(), APP])
+CLERK_ID = '<Role id="{00c0faf7-f315-5281-b643-e277cc471c07}" />'
+GHOST_ID = '<Role id="{00000000-0000-0000-0000-000000000000}" />'
 
 
 def found(root: Path) -> list[tuple[str, str]]:
@@ -32,14 +35,14 @@ def found(root: Path) -> list[tuple[str, str]]:
 
 
 def test_shipped_files_give_zero_findings() -> None:
-    assert len(READ_FILES) == 9
+    assert len(READ_FILES) == 10
     assert check_solution(SOURCE) == []
 
 
 def test_read_files_are_the_files_on_disk() -> None:
     on_disk = {
         p.relative_to(SOURCE).as_posix()
-        for folder in ("Entities", "Roles", "Other/Relationships")
+        for folder in ("Entities", "Roles", "Other/Relationships", "AppModules")
         for p in (SOURCE / folder).rglob("*.xml")
         if "SavedQueries" not in p.parts
     }
@@ -154,6 +157,62 @@ CASES = [
         [(VENDOR_LINKS, "name-unique"), (STUBS, "relationship-ends")],
         id="repeated relationship name",
     ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<CascadeDelete>Restrict</CascadeDelete>",
+        "<CascadeDelete>Cascade</CascadeDelete>",
+        [(VENDOR_LINKS, "relationship-cascade")],
+        id="cascade delete",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<CascadeDelete>Restrict</CascadeDelete>",
+        "<CascadeDelete>RemoveLink</CascadeDelete>",
+        [(VENDOR_LINKS, "relationship-cascade")],
+        id="remove link on delete",
+    ),
+    pytest.param(
+        VENDOR_LINKS,
+        "<CascadeDelete>Restrict</CascadeDelete>",
+        "",
+        [(VENDOR_LINKS, "relationship-cascade")],
+        id="no cascade delete element",
+    ),
+    pytest.param(
+        INVOICE,
+        '<option value="512900001">',
+        '<option value="512900000">',
+        [(INVOICE, "option-value")],
+        id="repeated option value",
+    ),
+    pytest.param(
+        INVOICE,
+        "<Type>nvarchar</Type><Name>tzk_vendorname</Name>",
+        "<Type>memo</Type><Name>tzk_vendorname</Name>",
+        [(INVOICE, "column-type")],
+        id="unknown column type",
+    ),
+    pytest.param(
+        APP,
+        '<AppModuleComponent type="1" schemaName="tzk_vendor" />',
+        '<AppModuleComponent type="1" schemaName="tzk_ghost" />',
+        [(APP, "app-component")],
+        id="app names a table outside the solution",
+    ),
+    pytest.param(
+        APP,
+        CLERK_ID,
+        GHOST_ID,
+        [(APP, "app-role"), (APP, "app-role")],
+        id="app maps a role id that no role file has",
+    ),
+    pytest.param(
+        CLERK,
+        CLERK_ID.removeprefix("<Role ").removesuffix(" />"),
+        'id="{00000000-0000-0000-0000-000000000000}"',
+        [(APP, "app-role"), (APP, "app-role")],
+        id="role file id differs from the app",
+    ),
 ]
 
 
@@ -182,7 +241,25 @@ ROLE_CASES = [
         id="reader with global delete",
     ),
     pytest.param(
-        CLERK, "prvDeletetzk_invoice", "Local", [], id="local delete is allowed"
+        CLERK,
+        "prvDeletetzk_invoice",
+        "Local",
+        [(CLERK, "role-delete")],
+        id="local delete",
+    ),
+    pytest.param(
+        CLERK,
+        "prvDeletetzk_vendor",
+        "Deep",
+        [(CLERK, "role-delete")],
+        id="deep delete",
+    ),
+    pytest.param(
+        APPROVER,
+        "prvDeletetzk_approval",
+        "Basic",
+        [(APPROVER, "role-delete")],
+        id="basic delete",
     ),
     pytest.param(
         CLERK,
@@ -291,8 +368,10 @@ def test_role_without_a_table_is_a_finding(tmp_path: Path) -> None:
 def test_missing_role_is_a_finding(tmp_path: Path) -> None:
     root = copy_solution(tmp_path / "s")
     (root / READER).unlink()
+    reader_id = "{8d5ef5c1-f23a-5e50-a1c2-0c2edc073500}"
     assert check_solution(root) == [
-        Finding("Roles", "role-missing", "no role named for reader")
+        Finding("Roles", "role-missing", "no role named for reader"),
+        Finding(APP, "app-role", f"app maps role id {reader_id} with no role"),
     ]
 
 
@@ -312,6 +391,7 @@ def test_removing_a_table_file_is_seen_in_every_part(tmp_path: Path) -> None:
         "lookup-target": 1,
         "relationship-ends": 1,
         "role-privilege": 7,
+        "app-component": 1,
     }
 
 
@@ -443,7 +523,7 @@ def test_cli_prints_each_finding(
     root = copy_solution(tmp_path / "s")
     add_privilege(root, CLERK, "prvDeletetzk_invoice", "Global")
     assert main([str(root)]) == 1
-    message = "role Ledgerpower Clerk can delete tzk_invoice organization wide"
+    message = "role Ledgerpower Clerk can delete tzk_invoice at Global"
     assert capsys.readouterr().out == f"{CLERK}: role-delete: {message}\n"
 
 
@@ -553,8 +633,8 @@ privileges = st.lists(
 
 def naive_expected(word: str, rows: list[tuple[str, str, str]]) -> Counter[str]:
     result: Counter[str] = Counter()
-    for verb, table, level in rows:
-        result["role-delete"] += verb == "Delete" and level == "Global"
+    for verb, table, _ in rows:
+        result["role-delete"] += verb == "Delete"
         result["role-approval-write"] += (
             word == "clerk" and table == "tzk_approval" and verb != "Read"
         )
@@ -571,9 +651,11 @@ def write_role(root: Path, word: str, rows: list[tuple[str, str, str]]) -> None:
     items = "".join(
         f'<RolePrivilege name="prv{v}{t}" level="{lv}" />' for v, t, lv in rows
     )
-    text = f'<Role id="x" name="Ledgerpower {word.title()}">'
+    path = root / f"Roles/Ledgerpower {word.title()}.xml"
+    role_id = ET.fromstring(path.read_bytes()).get("id", "")
+    text = f'<Role id="{role_id}" name="Ledgerpower {word.title()}">'
     text += f"<RolePrivileges>{items}</RolePrivileges></Role>"
-    (root / f"Roles/Ledgerpower {word.title()}.xml").write_text(text, encoding="utf-8")
+    path.write_text(text, encoding="utf-8")
 
 
 @settings(max_examples=80, deadline=None)
@@ -609,7 +691,12 @@ def test_role_kind_comes_from_the_last_word_of_the_name(tmp_path: Path) -> None:
     root = copy_solution(tmp_path / "s")
     edit(root, READER, 'name="Ledgerpower Reader"', 'name="Ledgerpower Reader Plus"')
     assert check_solution(root) == [
-        Finding("Roles", "role-missing", "no role named for reader")
+        Finding(
+            READER,
+            "role-kind",
+            "role Ledgerpower Reader Plus is not named for clerk, approver or reader",
+        ),
+        Finding("Roles", "role-missing", "no role named for reader"),
     ]
     edit(root, READER, 'name="Ledgerpower Reader Plus"', 'name="Ledgerpower Clerk"')
     assert sorted(found(root)) == [("Roles", "role-missing"), (READER, "name-unique")]
@@ -638,3 +725,43 @@ def test_listing_failure_is_a_finding(
 
     monkeypatch.setattr(Checker, "read_tables", fail)
     assert check_solution(root) == [Finding("", "file", "folder could not be read")]
+
+
+def test_unknown_role_kind_is_a_finding(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    rows = [
+        ("Read", "tzk_vendor", "Global"),
+        ("Create", "tzk_invoice", "Local"),
+        ("Write", "tzk_approval", "Local"),
+    ]
+    items = "".join(
+        f'<RolePrivilege name="prv{v}{t}" level="{lv}" />' for v, t, lv in rows
+    )
+    text = '<Role id="{11111111-1111-1111-1111-111111111111}" '
+    text += f'name="Ledgerpower Auditor"><RolePrivileges>{items}'
+    text += "</RolePrivileges></Role>"
+    (root / "Roles" / "Ledgerpower Auditor.xml").write_text(text, encoding="utf-8")
+    assert check_solution(root) == [
+        Finding(
+            "Roles/Ledgerpower Auditor.xml",
+            "role-kind",
+            "role Ledgerpower Auditor is not named for clerk, approver or reader",
+        ),
+        Finding(APP, "app-role", "app does not map role Ledgerpower Auditor"),
+    ]
+
+
+def test_app_with_a_wrong_root_is_a_finding(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    (root / APP).write_text("<Other />", encoding="utf-8")
+    assert check_solution(root) == [
+        Finding(APP, "xml-shape", "AppModule root is missing")
+    ]
+
+
+def test_approver_write_on_invoices_is_not_checked(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "s")
+    held = ET.fromstring((root / APPROVER).read_bytes())
+    names = {p.get("name") for p in held.findall("RolePrivileges/RolePrivilege")}
+    assert {"prvWritetzk_invoice", "prvAppendtzk_invoice"} <= names
+    assert check_solution(root) == []

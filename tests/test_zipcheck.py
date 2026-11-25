@@ -35,8 +35,15 @@ def customizations(
     )
 
 
-def solution(root_type: str = "66", name: str = CONTROL, app_id: str = APP_ID) -> str:
+def solution(
+    root_type: str = "66",
+    name: str = CONTROL,
+    app_id: str = APP_ID,
+    site_map: str = "tzk_ledgerpower",
+) -> str:
     item = f'<RootComponent type="{root_type}" schemaName="{name}" />'
+    if site_map:
+        item += f'<RootComponent type="62" schemaName="{site_map}" />'
     if app_id:
         item += f'<RootComponent type="80" id="{app_id}" />'
     return (
@@ -45,7 +52,7 @@ def solution(root_type: str = "66", name: str = CONTROL, app_id: str = APP_ID) -
     )
 
 
-def make_zip(path: Path, skip: str = "", **parts: str) -> Path:
+def make_zip(path: Path, skip: str = "", extra: str = "", **parts: str) -> Path:
     entries = {
         "customizations.xml": customizations(),
         "solution.xml": solution(),
@@ -59,6 +66,8 @@ def make_zip(path: Path, skip: str = "", **parts: str) -> Path:
         for name, text in entries.items():
             if name != skip:
                 archive.writestr(name, text)
+        if extra:
+            archive.writestr(extra, entries[extra])
     return path
 
 
@@ -216,3 +225,33 @@ def test_source_file_with_a_document_type_is_refused(tmp_path: Path) -> None:
     (source / "Roles" / "a.xml").write_text(text, encoding="utf-8")
     result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
     assert result[-1] == "a role file in the source has a document type"
+
+
+@pytest.mark.parametrize("site_map", ["", "tzk_other"])
+def test_site_map_root_component_must_match_the_source(
+    tmp_path: Path, site_map: str
+) -> None:
+    path = make_zip(tmp_path / "a.zip", **{"solution.xml": solution(site_map=site_map)})
+    assert run(path) == ["the site maps are not the root components of the zip"]
+
+
+@pytest.mark.parametrize(
+    ("entry", "tag"), [(APP_FILE, "AppModule"), (MAP_FILE, "AppModuleSiteMap")]
+)
+def test_app_file_with_another_root_is_found(
+    tmp_path: Path, entry: str, tag: str
+) -> None:
+    path = make_zip(tmp_path / "a.zip", **{entry: "<other />"})
+    assert run(path) == [f"entry {entry} has no {tag} root"]
+
+
+def test_app_file_that_is_not_xml_is_found(tmp_path: Path) -> None:
+    path = make_zip(tmp_path / "a.zip", **{APP_FILE: "<AppModule"})
+    assert run(path) == [f"entry {APP_FILE} is not well formed XML"]
+
+
+@pytest.mark.parametrize("entry", ["customizations.xml", APP_FILE, MAP_FILE])
+def test_repeated_entry_name_is_found(tmp_path: Path, entry: str) -> None:
+    with pytest.warns(UserWarning, match="Duplicate name"):
+        path = make_zip(tmp_path / "a.zip", extra=entry)
+    assert run(path) == [f"entry {entry} repeats in the zip"]

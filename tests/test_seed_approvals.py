@@ -121,6 +121,44 @@ def test_bad_date() -> None:
     )
 
 
+def test_compact_date_is_refused() -> None:
+    fails(
+        [invoice(1, day="20250310")], "invoice API-000001: invoice_date is not a date"
+    )
+
+
+def test_spaces_around_ids_are_stripped_the_same_way() -> None:
+    row = invoice(1, " AP_CLERK_1 ", " AP_CLERK_1 ", " 2025-03-10 ")
+    row["invoice_id"] = " API-000001 "
+    labels = [label("ap_invoices", " API-000002 ", "missing_approval")]
+    second = invoice(2)
+    first, other = build_approvals([row, second], labels, 5)
+    assert first.invoice_id == "API-000001"
+    assert first.entered_by == "user-ap-clerk-1@example.invalid"
+    assert (first.decision, first.label) == ("Approved", "same_person")
+    assert other.decision == "Missing"
+
+
+def test_repeated_invoice_id_after_the_strip() -> None:
+    second = invoice(1)
+    second["invoice_id"] = "API-000001 "
+    fails([invoice(1), second], "invoice id API-000001 repeats")
+
+
+@pytest.mark.parametrize("value", ["", "  "])
+def test_empty_invoice_id(value: str) -> None:
+    second = invoice(2)
+    second["invoice_id"] = value
+    fails([invoice(1), second], "invoice row 2: invoice_id is empty")
+
+
+def test_lower_case_role_id_is_refused() -> None:
+    fails(
+        [invoice(1, created="ap_clerk_1")],
+        "role id ap_clerk_1 is not a synthbiz role id",
+    )
+
+
 def test_bad_roles() -> None:
     fails([invoice(1, created="")], "role id  is not a synthbiz role id")
     fails(
@@ -350,6 +388,23 @@ def test_random_text_in_the_data_folder_gives_a_clean_error(text: str) -> None:
         (data / "labels.csv").write_text(LABELS, encoding="utf-8")
         code = main(["--data", str(data), "--out", str(Path(folder) / "o.csv")])
     assert code in (0, 1)
+
+
+def test_byte_order_mark_and_blank_end_through_the_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    data = make_data(
+        tmp_path / "d",
+        "\ufeff" + HEAD + "A1,2025-01-02,AP_CLERK_1 ,AP_MANAGER_1\r\n\r\n",
+        LABELS + "\n",
+    )
+    out = tmp_path / "o.csv"
+    assert main(["--data", str(data), "--out", str(out)]) == 0
+    assert capsys.readouterr().out == "Wrote 1 approval rows\n"
+    rows = read_rows(out, HEADER)
+    assert [(r["invoice_id"], r["entered_by"]) for r in rows] == [
+        ("A1", "user-ap-clerk-1@example.invalid")
+    ]
 
 
 def test_planted_same_person_row_through_the_cli(tmp_path: Path) -> None:

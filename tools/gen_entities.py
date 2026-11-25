@@ -7,11 +7,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+from ledgerpower.money import MAX_CENTS, cents_to_amount
+
 ROOT = Path(__file__).resolve().parent.parent
 SOLUTION = ROOT / "solution" / "src"
 OPTION_BASE = 512900000
 NAMESPACE = uuid.UUID("6f1c0b0e-3f0a-4a52-9a52-0d9b2f5e7c11")
 HEAD = '<?xml version="1.0" encoding="utf-8"?>\n'
+MAX_AMOUNT = cents_to_amount(MAX_CENTS)
 
 
 @dataclass(frozen=True)
@@ -175,10 +178,10 @@ def kind_parts(table: Table, column: Column) -> tuple[str, str, str]:
         return (
             "money",
             mask,
-            extra + "<MinValue>0</MinValue><MaxValue>1000000000</MaxValue>",
+            extra + f"<MinValue>0</MinValue><MaxValue>{MAX_AMOUNT}</MaxValue>",
         )
     if kind == "int":
-        return "int", mask, "<MinValue>0</MinValue><MaxValue>2147483647</MaxValue>"
+        return "int", mask, f"<MinValue>0</MinValue><MaxValue>{MAX_CENTS}</MaxValue>"
     if kind == "choice":
         return "picklist", mask, option_set(table, column)
     if kind == "lookup":

@@ -1,6 +1,7 @@
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
@@ -80,6 +81,14 @@ def control_name(manifest: Path, prefix: str) -> str:
     return f"{prefix}_{node.get('namespace')}.{node.get('constructor')}"
 
 
+def root_name(archive: zipfile.ZipFile, entry: str, tag: str) -> list[str]:
+    if entry not in archive.namelist():
+        return [f"entry {entry} is missing"]
+    if read_xml(archive, entry).tag != tag:
+        return [f"entry {entry} has no {tag} root"]
+    return []
+
+
 def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
     try:
         archive = zipfile.ZipFile(archive_path)
@@ -87,6 +96,10 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
         return ["the file is not a readable zip"]
     problems: list[str] = []
     with archive:
+        counts = Counter(archive.namelist())
+        repeated = sorted(n for n, c in counts.items() if c > 1)
+        if repeated:
+            return [clean(f"entry {repeated[0]} repeats in the zip", 120)]
         try:
             control = control_name(manifest, "tzk")
             custom = read_xml(archive, "customizations.xml")
@@ -111,15 +124,18 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
             ]:
                 problems.append("the component is not a root component")
             apps = source_apps(source)
-            names = set(archive.namelist())
+            site_maps = source_site_maps(source)
             for folder, _ in apps:
                 entry = f"AppModules/{folder}/AppModule.xml"
-                if entry not in names:
-                    problems.append(f"entry {entry} is missing")
-            for folder in source_site_maps(source):
+                problems += root_name(archive, entry, "AppModule")
+            for folder in site_maps:
                 entry = f"AppModuleSiteMaps/{folder}/AppModuleSiteMap.xml"
-                if entry not in names:
-                    problems.append(f"entry {entry} is missing")
+                problems += root_name(archive, entry, "AppModuleSiteMap")
+            found_maps = sorted(
+                r.get("schemaName", "") for r in roots if r.get("type") == "62"
+            )
+            if found_maps != site_maps:
+                problems.append("the site maps are not the root components of the zip")
             wanted = sorted(app_id for _, app_id in apps)
             found = sorted(r.get("id", "") for r in roots if r.get("type") == "80")
             if found != wanted:

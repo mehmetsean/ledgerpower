@@ -62,6 +62,15 @@ def test_solution_root_component_matches_the_app_id() -> None:
     assert apps == [parse(APP).findtext("AppModuleId")]
 
 
+def test_solution_root_component_lists_the_site_map() -> None:
+    manifest = parse(SOURCE / "Other" / "Solution.xml")
+    items = manifest.findall("SolutionManifest/RootComponents/RootComponent")
+    maps = [i.get("schemaName") for i in items if i.get("type") == "62"]
+    assert maps == [SITEMAP.parent.name]
+    assert parse(SITEMAP).tag == "AppModuleSiteMap"
+    assert parse(APP).tag == "AppModule"
+
+
 def test_site_map_points_at_the_tables() -> None:
     areas = parse(SITEMAP).findall("SiteMap/Area/Group/SubArea")
     assert sorted(a.get("Entity", "") for a in areas) == table_names()

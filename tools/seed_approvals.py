@@ -6,11 +6,11 @@ import random
 import sys
 from collections.abc import Sequence
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import timedelta
 from pathlib import Path
 
 from ledgerpower.pac import clean
-from ledgerpower.synthmap import SynthError, placeholder_user, read_rows
+from ledgerpower.synthmap import SynthError, parse_date, placeholder_user, read_rows
 
 INVOICE_COLUMNS = ("invoice_id", "invoice_date", "created_by", "approved_by")
 LABEL_COLUMNS = ("table", "row_id", "anomaly_type")
@@ -49,33 +49,27 @@ class Approval:
         ]
 
 
-def parse_day(text: str, invoice_id: str) -> date:
-    try:
-        return date.fromisoformat(text)
-    except ValueError:
-        raise SynthError(
-            f"invoice {clean(invoice_id)}: invoice_date is not a date"
-        ) from None
-
-
 def build_approvals(
     invoices: list[dict[str, str]], labels: list[dict[str, str]], seed: int
 ) -> list[Approval]:
     rng = random.Random(seed)
     marked = {
-        row["row_id"]
+        row["row_id"].strip()
         for row in labels
         if row["table"] == "ap_invoices" and row["anomaly_type"] == "missing_approval"
     }
     seen: set[str] = set()
     result: list[Approval] = []
     for number, row in enumerate(invoices, start=1):
-        invoice_id = row["invoice_id"]
+        invoice_id = row["invoice_id"].strip()
+        if not invoice_id:
+            raise SynthError(f"invoice row {number}: invoice_id is empty")
         if invoice_id in seen:
             raise SynthError(f"invoice id {clean(invoice_id)} repeats")
         seen.add(invoice_id)
-        entered = placeholder_user(row["created_by"])
-        invoice_day = parse_day(row["invoice_date"], invoice_id)
+        entered = placeholder_user(row["created_by"].strip())
+        what = f"invoice {clean(invoice_id)}: invoice_date"
+        invoice_day = parse_date(row["invoice_date"].strip(), what)
         approver_role = row["approved_by"].strip()
         missing = approver_role == "" or invoice_id in marked
         approver = "" if missing else placeholder_user(approver_role)

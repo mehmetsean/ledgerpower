@@ -17,6 +17,16 @@ PRIVILEGE_PATTERN = re.compile(
 )
 LEVELS = ("Basic", "Local", "Deep", "Global")
 ROLE_WORDS = ("clerk", "approver", "reader")
+COLUMN_TYPES = (
+    "primarykey",
+    "nvarchar",
+    "datetime",
+    "money",
+    "int",
+    "picklist",
+    "lookup",
+)
+CASCADE = "Restrict"
 INVOICE = "tzk_invoice"
 APPROVAL = "tzk_approval"
 PARSE_ERRORS = (ET.ParseError, ValueError, LookupError, RecursionError)
@@ -46,6 +56,7 @@ class Table:
     file: str
     columns: list[Column] = field(default_factory=list)
     optionsets: list[str] = field(default_factory=list)
+    values: list[tuple[str, list[str]]] = field(default_factory=list)
 
 
 @dataclass
@@ -56,12 +67,14 @@ class Relation:
     one: str
     lookup: str
     key: str
+    cascade: str
 
 
 @dataclass
 class Role:
     name: str
     file: str
+    role_id: str
     privileges: list[tuple[str, str, str]] = field(default_factory=list)
 
 
@@ -106,6 +119,7 @@ class Checker:
         self.relations: list[Relation] = []
         self.stubs: list[tuple[str, str]] = []
         self.roles: list[Role] = []
+        self.apps: list[tuple[str, list[str], list[str]]] = []
 
     def add(self, file: str, rule: str, message: str) -> None:
         self.findings.append(Finding(clean(file), rule, message))
@@ -166,6 +180,7 @@ class Checker:
                         text(item, "ReferencedEntityName"),
                         text(item, "ReferencingAttributeName"),
                         text(item, "ReferencedAttributeName"),
+                        text(item, "CascadeDelete"),
                     )
                 )
 
@@ -178,12 +193,26 @@ class Checker:
             if root.tag != "Role" or not role_name:
                 self.add(name, "xml-shape", "Role name is missing")
                 continue
-            role = Role(role_name, name)
+            role = Role(role_name, name, (root.get("id") or "").strip().lower())
             for item in root.findall("RolePrivileges/RolePrivilege"):
                 role.privileges.append(
                     (item.get("name", ""), item.get("level", ""), name)
                 )
             self.roles.append(role)
+
+    def read_apps(self) -> None:
+        for name in self.folder_files("AppModules", "AppModule.xml"):
+            root = self.load(name)
+            if root is None:
+                continue
+            if root.tag != "AppModule":
+                self.add(name, "xml-shape", "AppModule root is missing")
+                continue
+            parts = root.findall("AppModuleComponents/AppModuleComponent")
+            tables = [p.get("schemaName", "") for p in parts if p.get("type") == "1"]
+            maps = root.findall("AppModuleRoleMaps/Role")
+            ids = [(r.get("id") or "").strip().lower() for r in maps]
+            self.apps.append((name, tables, ids))
 
     def check_names(self) -> None:
         seen: dict[str, str] = {}
@@ -212,6 +241,46 @@ class Checker:
         if name in seen:
             self.add(file, "name-unique", f"{what} name {clean(name)} repeats")
         seen[name] = file
+
+    def check_columns(self) -> None:
+        for table in self.tables:
+            for column in table.columns:
+                if column.kind not in COLUMN_TYPES:
+                    self.add(
+                        table.file,
+                        "column-type",
+                        f"column {clean(column.name)} has unknown type {clean(column.kind)}",
+                    )
+            for optionset, values in table.values:
+                if len(set(values)) != len(values):
+                    self.add(
+                        table.file,
+                        "option-value",
+                        f"choice {clean(optionset)} repeats an option value",
+                    )
+
+    def check_apps(self) -> None:
+        known = {t.name for t in self.tables}
+        role_ids = {r.role_id for r in self.roles}
+        for file, tables, ids in self.apps:
+            for table in tables:
+                if table not in known:
+                    self.add(
+                        file,
+                        "app-component",
+                        f"app names table {clean(table)} that is not in the solution",
+                    )
+            for role_id in sorted(set(ids) - role_ids):
+                self.add(
+                    file, "app-role", f"app maps role id {clean(role_id)} with no role"
+                )
+            for role in self.roles:
+                if role.role_id not in ids:
+                    self.add(
+                        file,
+                        "app-role",
+                        f"app does not map role {clean(role.name)}",
+                    )
 
     def check_primary_names(self) -> None:
         for table in self.tables:
@@ -265,6 +334,13 @@ class Checker:
                     )
             self.check_end(relation, by_name, relation.many, relation.lookup, "lookup")
             self.check_end(relation, by_name, relation.one, relation.key, "primarykey")
+            if relation.cascade != CASCADE:
+                self.add(
+                    relation.file,
+                    "relationship-cascade",
+                    f"relationship {label} has cascade delete "
+                    f"{clean(relation.cascade)}, not {CASCADE}",
+                )
         defined = {r.name for r in self.relations}
         listed = {n for _, n in self.stubs}
         for file, name in self.stubs:
@@ -313,6 +389,12 @@ class Checker:
         for role in self.roles:
             word = role.name.split()[-1].lower()
             found.add(word)
+            if word not in ROLE_WORDS:
+                self.add(
+                    role.file,
+                    "role-kind",
+                    f"role {clean(role.name)} is not named for clerk, approver or reader",
+                )
             touched: set[str] = set()
             repeated: set[str] = set()
             for name, level, file in role.privileges:
@@ -344,11 +426,9 @@ class Checker:
         self, role: Role, word: str, verb: str, table: str, level: str
     ) -> None:
         who = clean(role.name)
-        if verb == "Delete" and level == "Global":
+        if verb == "Delete":
             self.add(
-                role.file,
-                "role-delete",
-                f"role {who} can delete {table} organization wide",
+                role.file, "role-delete", f"role {who} can delete {table} at {level}"
             )
         if word == "clerk" and table == APPROVAL and verb != "Read":
             self.add(
@@ -379,6 +459,8 @@ def parse_table(root: ET.Element, file: str) -> Table | None:
         )
         for optionset in item.findall("optionset"):
             table.optionsets.append(optionset.get("Name", ""))
+            values = [o.get("value", "") for o in optionset.findall("options/option")]
+            table.values.append((optionset.get("Name", ""), values))
     return table
 
 
@@ -390,11 +472,14 @@ def check_solution(root: Path) -> list[Finding]:
         checker.read_tables()
         checker.read_relations()
         checker.read_roles()
+        checker.read_apps()
         checker.check_names()
+        checker.check_columns()
         checker.check_primary_names()
         checker.check_lookups()
         checker.check_relations()
         checker.check_roles()
+        checker.check_apps()
     except OSError:
         checker.add("", "file", "folder could not be read")
     return checker.findings
