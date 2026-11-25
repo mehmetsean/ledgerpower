@@ -343,6 +343,7 @@ class FlowChecker:
             name
             for name, step in actions.items()
             if operation_key(step) == (APPROVALS, APPROVAL_OPERATION)
+            and mapping(step).get("type") in CONNECTOR_TYPES
         ]
         if not approvals:
             self.add("flow-approval", "there is no approval action")

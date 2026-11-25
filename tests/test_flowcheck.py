@@ -261,6 +261,13 @@ CASES: list[tuple[str, Change, list[str]]] = [
         ["flow-approval"],
     ),
     (
+        "approval inputs on a compose step",
+        lambda d: (
+            action(d, WAIT).update(type="Compose") or action(d, WAIT).pop("limit")
+        ),
+        ["flow-approval"],
+    ),
+    (
         "unknown operation",
         lambda d: inputs(d)["host"].update(operationId="DeleteRecord"),
         ["flow-operation"],
