@@ -7,14 +7,21 @@ DASHRE := \xe2(\x80[\x90-\x95\xaa-\xae]|\x88\x92|\x81[\xa6-\xa9])
 
 export DOTNET_CLI_TELEMETRY_OPTOUT := 1
 export DOTNET_NOLOGO := 1
+export PP_TOOLS_TELEMETRY_OPTOUT := 1
 
-.PHONY: setup tools lint types dashes test check
+NODE_DIR := component
+
+.PHONY: setup tools node-setup lint types dashes test node-lint node-types node-test node-build check
 
 setup:
 	uv venv --clear --python $(PY) $(VENV)
 	uv pip install --python $(VENV)/bin/python --require-hashes -r requirements-dev.txt
 	uv pip install --python $(VENV)/bin/python --no-deps --no-build-isolation -e .
 	$(MAKE) tools
+	$(MAKE) node-setup
+
+node-setup:
+	cd $(NODE_DIR) && npm ci --ignore-scripts --no-audit --no-fund
 
 tools:
 	dotnet tool restore
@@ -36,4 +43,16 @@ dashes:
 test:
 	CI=true $(VENV)/bin/pytest
 
-check: lint types dashes test
+node-lint:
+	cd $(NODE_DIR) && npm run lint
+
+node-types:
+	cd $(NODE_DIR) && npm run refreshTypes && npm run typecheck
+
+node-test:
+	cd $(NODE_DIR) && npm test
+
+node-build:
+	cd $(NODE_DIR) && npm run build
+
+check: lint types dashes test node-lint node-types node-test node-build

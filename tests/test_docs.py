@@ -11,7 +11,15 @@ DOCS = [
     ROOT / "THIRD_PARTY_NOTICES.md",
     *sorted((ROOT / "docs" / "adr").glob("*.md")),
 ]
-PATH_PREFIXES = ("docs/", "tests/", "src/", "solution/", ".config/", ".github/")
+PATH_PREFIXES = (
+    "docs/",
+    "tests/",
+    "src/",
+    "solution/",
+    "component/",
+    ".config/",
+    ".github/",
+)
 ROOT_FILES = (
     "Makefile",
     "global.json",
@@ -77,7 +85,17 @@ def test_every_relative_link_exists() -> None:
 def test_workflow_calls_only_make_targets_that_exist() -> None:
     text = read(ROOT / ".github" / "workflows" / "ci.yml")
     steps = re.findall(r"run: make ([a-z-]+)", text)
-    assert steps == ["setup", "lint", "types", "dashes", "test"]
+    assert steps == [
+        "setup",
+        "lint",
+        "types",
+        "dashes",
+        "test",
+        "node-lint",
+        "node-types",
+        "node-test",
+        "node-build",
+    ]
     assert set(steps) <= make_targets()
 
 
@@ -90,3 +108,12 @@ def test_workflow_runner_covers_every_job() -> None:
     assert runs_on[0] == runs_on[1]
     assert """fromJSON('["self-hosted","tuzunko-local"]')""" in runs_on[0]
     assert text.count("timeout-minutes:") == 2
+
+
+def test_check_target_runs_every_ci_step() -> None:
+    text = read(ROOT / "Makefile")
+    line = re.search(r"(?m)^check:(.*)$", text)
+    assert line is not None
+    wanted = {"lint", "types", "dashes", "test", "node-lint", "node-types"}
+    wanted |= {"node-test", "node-build"}
+    assert wanted == set(line.group(1).split())
