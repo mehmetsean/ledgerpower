@@ -21,6 +21,7 @@ PATH_PREFIXES = (
     "component/",
     "tools/",
     "demo/",
+    "connector/",
     ".config/",
     ".github/",
 )
@@ -99,6 +100,7 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
         "dashes",
         "test",
         "solution",
+        "connector",
         "node-lint",
         "node-types",
         "node-test",
@@ -124,7 +126,7 @@ def test_check_target_runs_every_ci_step() -> None:
     line = re.search(r"(?m)^check:(.*)$", text)
     assert line is not None
     wanted = {"lint", "types", "dashes", "test", "node-lint", "node-types"}
-    wanted |= {"node-test", "node-build", "solution", "pack"}
+    wanted |= {"node-test", "node-build", "solution", "connector", "pack"}
     assert wanted == set(line.group(1).split())
 
 
