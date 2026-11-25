@@ -19,6 +19,11 @@ from tools.build_demo import (
 from ledgerpower.aging import Bucket
 from ledgerpower.synthmap import SynthError
 
+
+def exact(message: str) -> str:
+    return f"^{re.escape(message)}$"
+
+
 INVOICES = "invoice_id,invoice_date,due_date,amount_cents\n"
 PAYMENTS = "invoice_id,payment_date\n"
 
@@ -107,7 +112,7 @@ def test_bad_values_are_clean_errors(
     tmp_path: Path, invoices: str, payments: str, message: str
 ) -> None:
     data = folder(tmp_path, invoices, payments)
-    with pytest.raises(SynthError, match=f"^{re.escape(message)}$"):
+    with pytest.raises(SynthError, match=exact(message)):
         open_rows(data, date(2025, 12, 31))
 
 
@@ -254,15 +259,17 @@ def test_write_refuses_links_and_folders(tmp_path: Path) -> None:
     target = tmp_path / "t.html"
     target.write_text("keep", encoding="utf-8")
     (tmp_path / "link.html").symlink_to(target)
-    with pytest.raises(SynthError, match=r"^link\.html: link or not a regular file$"):
+    with pytest.raises(
+        SynthError, match=exact("link.html: link or not a regular file")
+    ):
         write_page("x", tmp_path / "link.html")
     (tmp_path / "dir.html").mkdir()
-    with pytest.raises(SynthError, match=r"^dir\.html: link or not a regular file$"):
+    with pytest.raises(SynthError, match=exact("dir.html: link or not a regular file")):
         write_page("x", tmp_path / "dir.html")
     real = tmp_path / "real"
     real.mkdir()
     (tmp_path / "linked").symlink_to(real)
-    with pytest.raises(SynthError, match=r"^a\.html: link or not a regular file$"):
+    with pytest.raises(SynthError, match=exact("a.html: link or not a regular file")):
         write_page("x", tmp_path / "linked" / "a.html")
     assert target.read_text(encoding="utf-8") == "keep"
     assert list(real.iterdir()) == []
@@ -278,7 +285,7 @@ def test_failed_move_keeps_the_old_file_and_leaves_no_temp(
         raise OSError("no")
 
     monkeypatch.setattr(os, "replace", refuse)
-    with pytest.raises(SynthError, match=r"^a\.html: cannot write the file$"):
+    with pytest.raises(SynthError, match=exact("a.html: cannot write the file")):
         write_page("new", out)
     assert out.read_text(encoding="utf-8") == "old"
     assert [p.name for p in tmp_path.iterdir()] == ["a.html"]
@@ -290,7 +297,7 @@ def test_unwritable_folder_is_a_clean_error(tmp_path: Path) -> None:
     try:
         if os.access(tmp_path / "ro", os.W_OK):
             pytest.skip("folder permissions are not enforced")
-        with pytest.raises(SynthError, match=r"^a\.html: cannot create the file$"):
+        with pytest.raises(SynthError, match=exact("a.html: cannot create the file")):
             write_page("x", tmp_path / "ro" / "a.html")
     finally:
         (tmp_path / "ro").chmod(0o700)

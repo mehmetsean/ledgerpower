@@ -131,7 +131,7 @@ def test_bad_roles() -> None:
 def test_date_overflow() -> None:
     rows = [invoice(n, day="9999-12-31") for n in range(1, 30)]
     with pytest.raises(
-        SynthError, match=r"^invoice API-0000\d\d: date is out of range$"
+        SynthError, match=re.escape("invoice API-000001: date is out of range")
     ):
         build_approvals(rows, [], 1)
 
@@ -156,7 +156,7 @@ def test_write_refuses_an_existing_file(tmp_path: Path) -> None:
     out = tmp_path / "a.csv"
     out.write_text("keep", encoding="utf-8")
     with pytest.raises(
-        SynthError, match=r"a\.csv: cannot create the file \(it may exist\)$"
+        SynthError, match=re.escape("a.csv: cannot create the file (it may exist)")
     ):
         write_csv([], out)
     assert out.read_text(encoding="utf-8") == "keep"
@@ -166,7 +166,9 @@ def test_write_refuses_a_link(tmp_path: Path) -> None:
     target = tmp_path / "t.csv"
     target.write_text("keep", encoding="utf-8")
     (tmp_path / "a.csv").symlink_to(target)
-    with pytest.raises(SynthError, match=r"cannot create the file"):
+    with pytest.raises(
+        SynthError, match=re.escape("a.csv: cannot create the file (it may exist)")
+    ):
         write_csv([], tmp_path / "a.csv")
     assert target.read_text(encoding="utf-8") == "keep"
 

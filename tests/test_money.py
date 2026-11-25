@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from typing import Any, cast
 
@@ -8,6 +9,10 @@ from hypothesis import strategies as st
 from ledgerpower.money import MAX_CENTS, MoneyError, amount_to_cents, cents_to_amount
 from tests.solution_support import INVOICE
 from tests.test_gen_entities import attributes
+
+
+def exact(message: str) -> str:
+    return f"^{re.escape(message)}$"
 
 
 def test_hand_derived_values() -> None:
@@ -25,9 +30,11 @@ def test_the_maximum_is_the_column_maximum_and_is_reached() -> None:
     assert column.findtext("MaxValue") == str(MAX_CENTS)
     assert str(cents_to_amount(MAX_CENTS)) == "21474836.47"
     assert amount_to_cents(Decimal("21474836.47")) == MAX_CENTS
-    with pytest.raises(MoneyError, match="^amount must be from 0 to 2147483647 cents$"):
+    with pytest.raises(
+        MoneyError, match=exact("amount must be from 0 to 2147483647 cents")
+    ):
         amount_to_cents(Decimal("21474836.48"))
-    with pytest.raises(MoneyError, match="^cents must be from 0 to 2147483647$"):
+    with pytest.raises(MoneyError, match=exact("cents must be from 0 to 2147483647")):
         cents_to_amount(MAX_CENTS + 1)
 
 
@@ -49,16 +56,16 @@ def test_cents_survive_a_round_trip(cents: int) -> None:
     ],
 )
 def test_bad_amounts(amount: Decimal, message: str) -> None:
-    with pytest.raises(MoneyError, match=f"^{message}$"):
+    with pytest.raises(MoneyError, match=exact(message)):
         amount_to_cents(amount)
 
 
 def test_wrong_types_are_refused() -> None:
-    with pytest.raises(MoneyError, match="^cents must be an integer$"):
+    with pytest.raises(MoneyError, match=exact("cents must be an integer")):
         cents_to_amount(True)
-    with pytest.raises(MoneyError, match="^cents must be an integer$"):
+    with pytest.raises(MoneyError, match=exact("cents must be an integer")):
         cents_to_amount(cast(Any, 1.5))
-    with pytest.raises(MoneyError, match="^amount must be a finite Decimal$"):
+    with pytest.raises(MoneyError, match=exact("amount must be a finite Decimal")):
         amount_to_cents(cast(Any, 1.5))
-    with pytest.raises(MoneyError, match="^cents must be from 0 to 2147483647$"):
+    with pytest.raises(MoneyError, match=exact("cents must be from 0 to 2147483647")):
         cents_to_amount(-1)

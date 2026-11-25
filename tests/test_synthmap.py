@@ -124,15 +124,28 @@ def test_placeholder_users_by_hand(role: str, user: str) -> None:
 
 def test_placeholder_role_length_edge() -> None:
     assert placeholder_user("A" * 64) == "user-" + "a" * 64 + "@example.invalid"
-    with pytest.raises(SynthError, match=r"^role id A+ is not a synthbiz role id$"):
+    with pytest.raises(
+        SynthError,
+        match=f"^{re.escape('role id ' + 'A' * 65 + ' is not a synthbiz role id')}$",
+    ):
         placeholder_user("A" * 65)
 
 
 @pytest.mark.parametrize(
-    "role", ["", "ap_clerk_1", "AP CLERK", "AP_CLERK_1\n", "1AP", "AP-CLERK", "\uff21P"]
+    ("role", "shown"),
+    [
+        ("", ""),
+        ("ap_clerk_1", "ap_clerk_1"),
+        ("AP CLERK", "AP CLERK"),
+        ("AP_CLERK_1\n", "AP_CLERK_1\\n"),
+        ("1AP", "1AP"),
+        ("AP-CLERK", "AP-CLERK"),
+        ("\uff21P", "\\uff21P"),
+    ],
 )
-def test_bad_roles(role: str) -> None:
-    with pytest.raises(SynthError, match="is not a synthbiz role id$"):
+def test_bad_roles(role: str, shown: str) -> None:
+    message = f"role id {shown} is not a synthbiz role id"
+    with pytest.raises(SynthError, match=f"^{re.escape(message)}$"):
         placeholder_user(role)
 
 
