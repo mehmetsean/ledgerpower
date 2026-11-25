@@ -11,6 +11,8 @@ Status: nothing has been imported into a Power Platform environment, and no test
 - A minimal model-driven app with a site map and an invoice view that binds the component. A test ties the view to the table files and the component manifest. Whether an environment accepts the binding is not known.
 - The component is referenced by the solution project, and `make pack` builds the solution zip and checks it against the source folders (`src/ledgerpower/zipcheck.py`): no entry name repeats, the table, role and component names match, the app module and site map entries are there with the root elements `AppModule` and `AppModuleSiteMap`, and the app module and site map are root components. It compares names and these root elements only, not the content of the files.
 - Synthetic data tools: `tools/seed_approvals.py` writes a seeded approvals file from synthbiz output, with role ids mapped to placeholder users. [DATA.md](DATA.md) names the synthbiz commit, its license and the checks.
+- A small read-only API over the synthetic CSV files (`src/ledgerpower/api/`): invoices with filters and paging, one invoice, one vendor and open invoices by age, behind an API key. It is a hand-written ASGI app on the standard library with a loopback server. It ran locally.
+- A hand-written Swagger 2.0 file and a connector properties file (`connector/`), checked as text by `src/ledgerpower/connectorcheck.py` (`make connector`) and by contract tests against the API. No connector was created in any environment. The choice is in [ADR 3](docs/adr/0003-hand-written-swagger.md).
 - A first demo page, `demo/index.html`: synthetic open invoices in the five age buckets on four dates, no script, no outside request. It is built by `tools/build_demo.py` (`make demo`) from a Python version of the bucket logic (`src/ledgerpower/aging.py`). The built component is not mounted on it.
 - [docs/local-limits.md](docs/local-limits.md): what each CLI command did offline on this setup.
 
@@ -28,13 +30,27 @@ Three labels are used in every doc, so a reader can see what was checked:
 2. Install: `make setup` (it checks the Node version against `engines` in `component/package.json` first, then restores the CLI from NuGet, turns its telemetry off and checks that, then installs the npm packages into the component folder). Check the size with `du -sh component/node_modules`.
 3. Run all checks: `make check`
 
-`make check` runs ruff, `mypy --strict` on `src`, `tests` and `tools`, a check for dash characters, pytest with coverage (at least 90 percent, branch coverage on, for `src/ledgerpower` and `tools`), `make solution` (the table and role files are equal to a fresh run of the script, and the checker finds nothing), the component checks (`make node-lint`, `make node-types`, `make node-test` and `make node-build`: ESLint, `tsc --noEmit`, vitest with a 90 percent coverage floor, and the component build) and `make pack` (`dotnet build` of the solution project, then a check of the zip). `make pack` needs network access to NuGet the first time, and the build runs npm inside `dotnet build` (`npm install` in `component/`). `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip. The CI workflow runs `make setup`, `lint`, `types`, `dashes`, `test`, `solution`, `node-lint`, `node-types`, `node-test`, `node-build` and `pack`. `make setup` also installs synthbiz from its GitHub repository, so it needs network access and read access there; the tests that need it fail when `CI` is `true` and skip otherwise. The check needs network access once, to restore the CLI, its packages and synthbiz. `make demo` rewrites `demo/index.html`; it is not part of `make check`, and `tests/test_demo.py` fails when the committed page differs from a fresh run.
+`make check` runs ruff, `mypy --strict` on `src`, `tests` and `tools`, a check for dash characters, pytest with coverage (at least 90 percent, branch coverage on, for `src/ledgerpower` and `tools`), `make solution` (the table and role files are equal to a fresh run of the script, and the checker finds nothing), `make connector` (the two connector files give no finding), the component checks (`make node-lint`, `make node-types`, `make node-test` and `make node-build`: ESLint, `tsc --noEmit`, vitest with a 90 percent coverage floor, and the component build) and `make pack` (`dotnet build` of the solution project, then a check of the zip). `make pack` needs network access to NuGet the first time, and the build runs npm inside `dotnet build` (`npm install` in `component/`). `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip. The CI workflow runs `make setup`, `lint`, `types`, `dashes`, `test`, `solution`, `node-lint`, `node-types`, `node-test`, `node-build` and `pack`. `make setup` also installs synthbiz from its GitHub repository, so it needs network access and read access there; the tests that need it fail when `CI` is `true` and skip otherwise. The check needs network access once, to restore the CLI, its packages and synthbiz. `make demo` rewrites `demo/index.html`; it is not part of `make check`, and `tests/test_demo.py` fails when the committed page differs from a fresh run.
 
 All data in this repo is synthetic and comes from synthbiz. The only data file in the repo is the demo page, which holds totals computed from it. See [DATA.md](DATA.md).
+
+## Run the API on your machine
+
+After `make setup`, from the repo root. The key is any text of 16 to 128 visible ASCII characters. Pick your own.
+
+1. Write the synthetic data: `.venv/bin/synthbiz generate --seed 42 --months 12 --size small --anomaly-rate 0.02 --out data/csv`
+2. Set the key: `export LEDGERPOWER_API_KEY=choose-your-own-long-key`
+3. Start the server: `.venv/bin/python -m ledgerpower.api.serve --data data/csv`
+4. In a second terminal, run the command of step 2 again.
+5. In that terminal, ask for the open invoices by age: `curl -H "X-API-Key: $LEDGERPOWER_API_KEY" "http://127.0.0.1:8000/aging?as_of=2025-06-30"`
+
+If port 8000 is taken, add `--port 0` to step 3 and use the address it prints. The server listens on 127.0.0.1 only and has no TLS.
 
 ## Limits
 
 - A zip that packs can still fail on import. Nothing here has been imported.
+- No connector was created. The Swagger file was not checked against the Swagger 2.0 specification by any tool, Spectral included, and its host is a placeholder.
+- The connector files are not part of the solution zip. See ADR 3.
 - The table, relationship, role, app and view files are written by a script or by hand from the documented formats. Flows are not written yet. The round trip covers every file in `solution/src`, and the component is added to the zip by the project file at build time, so it is not part of the round trip.
 - The element that binds the component to the invoice view was written from our reading of the format. No tool reads it.
 - `pac solution pack` and `dotnet build` print a warning that the app module and the site map are root components "not defined in customizations". The app files are in the zip and the round trip keeps them; what the warning means for an import is not known.

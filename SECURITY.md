@@ -3,3 +3,5 @@
 Report a problem by opening an issue without private details. If the report has private details, contact Mehmet Tuzunkan through https://www.linkedin.com/in/mstuzunkan and share the details there.
 
 The repo holds no credentials and no real data. No test or workflow connects to a Power Platform environment, and none holds a Power Platform credential. The CLI is run only with commands that need no sign-in profile (see docs/local-limits.md).
+
+The API in `src/ledgerpower/api/` is for a run on one machine: it listens on 127.0.0.1, has one shared key and no TLS. The key text in the README is a placeholder to replace.

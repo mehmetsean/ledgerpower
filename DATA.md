@@ -26,4 +26,6 @@ No real ledger, bank or company data is used or stored.
 
 The pin is a commit hash in a git URL. `uv pip install` does not check a content hash for it, so the pin relies on git's own commit id and on the tag check above.
 
+The API (`src/ledgerpower/api/data.py`) reads `vendors`, `ap_invoices` and `ap_payments`. An invoice is `paid` when any payment row names it and `open` otherwise; `/aging` uses the demo open rule below. Ids must be 1 to 32 letters, digits, `_` or `-`, starting with a letter or digit.
+
 Demo open rule: an invoice is open on a date when it is dated on or before the date and has no payment dated on or before it. Any payment closes the invoice whatever its amount. Seed 42 has one invoice with two payments (`API-000145`); partial payments are not modeled.

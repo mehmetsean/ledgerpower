@@ -130,6 +130,29 @@ def test_check_target_runs_every_ci_step() -> None:
     assert wanted == set(line.group(1).split())
 
 
+def test_spec_names_the_connector_rules() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"Its rules are called (.*?)\. Each file", spec)
+    assert line is not None
+    named = set(re.findall(r"`([a-z-]+)`", line.group(1)))
+    tree = ast.parse(read(ROOT / "src" / "ledgerpower" / "connectorcheck.py"))
+    used = set()
+    for node in ast.walk(tree):
+        if not isinstance(node, ast.Call) or not node.args:
+            continue
+        func = node.func
+        rule = node.args[0]
+        if (
+            isinstance(func, ast.Attribute)
+            and func.attr == "add"
+            and isinstance(rule, ast.Constant)
+            and re.fullmatch(r"[a-z-]+", str(rule.value))
+        ):
+            used.add(rule.value)
+    assert len(used) > 5
+    assert named == used
+
+
 def test_spec_rule_names_are_the_checker_rule_names() -> None:
     spec = read(ROOT / "docs" / "spec.md")
     line = re.search(r"Its rule names are (.*?)\. It reads", spec)
