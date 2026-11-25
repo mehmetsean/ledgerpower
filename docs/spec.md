@@ -106,7 +106,7 @@ Choices (the design is planned and not built unless marked built):
 | Planned: Table, column, relationship and role files | Checked as text | Local validator (rules below). No Dataverse reads them |
 | Role enforcement, row ownership, sharing | Never run | Proof step with two users, if the trial allows two |
 | Planned: Swagger 2.0 definition | Checked as text; API ran locally | Spectral lint, own connector rules, contract tests on localhost |
-| Connector created in an environment, connection, a real call | Never run | Proof step; needs a reachable host (see Open risks) |
+| Connector created in an environment, connection, a real call | Never run | Proof step; needs a reachable host (see Honest limits) |
 | Planned: Flow definition | Checked as text; simulated locally as a model | Schema, static checker, simulator cases |
 | Flow run, approval email or Teams card, retries, throttling | Never run | Proof step |
 | Planned: Power Fx formulas | Ran locally on the open-source interpreter | Case tables shared with the TypeScript and Python code |
