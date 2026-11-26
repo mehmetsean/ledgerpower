@@ -108,7 +108,7 @@ def test_check_passes_and_changes_nothing(
         "v1.0.0\n",
         "10000.0.0\n",
         "1_0.0.0\n",
-        "１.0.0\n",
+        "\uff11.0.0\n",
     ],
 )
 def test_a_bad_version_is_refused(tmp_path: Path, content: str) -> None:
