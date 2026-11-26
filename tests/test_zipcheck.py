@@ -1,5 +1,4 @@
 import io
-import shutil
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -13,7 +12,7 @@ from hypothesis import strategies as st
 
 from ledgerpower.notice import NOTICE
 from ledgerpower.zipcheck import MAX_ENTRY_BYTES, check_zip, main
-from tests.solution_support import ROOT, SOURCE
+from tests.solution_support import ROOT, SOURCE, copy_solution
 
 MANIFEST = ROOT / "component" / "AgingBuckets" / "ControlManifest.Input.xml"
 CONTROL = "tzk_Tzk.AgingBuckets"
@@ -181,7 +180,7 @@ def test_a_zip_equal_to_the_source_but_not_to_version_is_found(tmp_path: Path) -
 
 def test_a_source_notice_that_changed_with_the_zip_is_found(tmp_path: Path) -> None:
     source = tmp_path / "src"
-    shutil.copytree(SOURCE, source)
+    copy_solution(source)
     path = source / "Other" / "Solution.xml"
     text = path.read_text(encoding="utf-8")
     assert text.count(NOTICE) == 1

@@ -4,7 +4,7 @@ This measures rule coverage. It does not measure what a Power Platform import wo
 
 ## What is measured
 
-`ledgerpower.mutate.plant` copies `solution/src`, `solution/deployment-settings.json` and `connector/` to a temp folder once per defect and changes one file in each copy. The seed (42) picks the target where a defect has more than one, for example which role or which column.
+`ledgerpower.mutate.plant` copies `solution/src`, `solution/deployment-settings.json` and `connector/` (without `.DS_Store` files) to a temp folder once per defect and changes one file in each copy. The seed (42) picks the target where a defect has more than one, for example which role or which column.
 
 Two groups:
 
@@ -77,4 +77,3 @@ Findings of the validators on the clean copy: 0. The clean copy is well formed a
 - The documented group is small and picked by hand: 2 errors whose cause, as the page words it, we made by editing a source file. It is not a survey of import errors.
 - A pack that exits with 0 does not show that an import succeeds, and a finding does not show that an import would fail.
 - One machine and one CLI version for the recorded line.
-- Two earlier candidates, neither found by either method, were removed because their cause depends on the target environment.

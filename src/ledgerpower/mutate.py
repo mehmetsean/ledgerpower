@@ -111,7 +111,8 @@ def add_privilege(copy: Copy, role: str, privilege: str) -> tuple[str, str]:
 
 
 def table_names(copy: Copy) -> list[str]:
-    return sorted(p.name for p in (copy.folder / SOURCE / "Entities").iterdir())
+    folder = copy.folder / SOURCE / "Entities"
+    return sorted(p.name for p in folder.iterdir() if p.is_dir())
 
 
 def role_delete(copy: Copy) -> tuple[str, str]:
@@ -339,7 +340,8 @@ def copy_parts(root: Path, target: Path) -> None:
                 raise OSError("link")
             (target / item).parent.mkdir(parents=True, exist_ok=True)
             if start.is_dir():
-                shutil.copytree(start, target / item)
+                skip = shutil.ignore_patterns(".DS_Store")
+                shutil.copytree(start, target / item, ignore=skip)
             else:
                 shutil.copyfile(start, target / item)
     except (OSError, shutil.Error):

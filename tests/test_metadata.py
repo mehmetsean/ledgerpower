@@ -256,6 +256,13 @@ def test_an_unrelated_file_is_not_ignored(name: str) -> None:
     assert git("check-ignore", "--no-index", name) == ""
 
 
+@pytest.mark.parametrize(
+    "name", ["settings_prod.json", "devsettings.json", "prodSettings.json"]
+)
+def test_a_name_with_no_clean_pattern_is_not_ignored(name: str) -> None:
+    assert git("check-ignore", "--no-index", name) == ""
+
+
 def test_no_tracked_file_is_ignored() -> None:
     kept = "solution/deployment-settings.json"
     assert git("check-ignore", "--no-index", kept) == ""

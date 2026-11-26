@@ -1,5 +1,4 @@
 import re
-import shutil
 import zipfile
 from pathlib import Path
 
@@ -8,9 +7,7 @@ import pytest
 from ledgerpower.pac import PacError, run_pac
 from ledgerpower.roundtrip import compare, round_trip, snapshot
 from tests.pac_support import require_dotnet
-
-ROOT = Path(__file__).resolve().parent.parent
-SOURCE = ROOT / "solution" / "src"
+from tests.solution_support import ROOT, SOURCE, copy_solution
 
 pytestmark = pytest.mark.xdist_group("pac")
 
@@ -29,7 +26,7 @@ def test_pack_writes_the_expected_zip_entries(tmp_path: Path) -> None:
             "--zipfile",
             str(out),
             "--folder",
-            str(SOURCE),
+            str(copy_solution(tmp_path / "src")),
             "--packagetype",
             "Unmanaged",
         ],
@@ -83,7 +80,7 @@ def test_unpack_writes_every_source_file(tmp_path: Path) -> None:
 
 def test_round_trip_sees_a_changed_source_file(tmp_path: Path) -> None:
     changed = tmp_path / "src"
-    shutil.copytree(SOURCE, changed)
+    copy_solution(changed)
     path = changed / "Other" / "Solution.xml"
     version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
     old = f"<Version>{version}.0</Version>"
@@ -135,7 +132,7 @@ def test_unmanaged_pack_type_turns_managed_from_2_into_0(tmp_path: Path) -> None
 
 def test_file_the_pack_drops_is_reported_as_missing(tmp_path: Path) -> None:
     changed = tmp_path / "src"
-    shutil.copytree(SOURCE, changed)
+    copy_solution(changed)
     (changed / "Other" / "Notes.txt").write_text("note\n", encoding="utf-8")
     work = tmp_path / "work"
     work.mkdir()
@@ -148,7 +145,7 @@ def test_compare_reports_a_file_only_in_the_unpacked_folder_as_extra(
     tmp_path: Path,
 ) -> None:
     changed = tmp_path / "src"
-    shutil.copytree(SOURCE, changed)
+    copy_solution(changed)
     script = changed / "WebResources" / "a.js"
     script.parent.mkdir()
     script.write_text("x\n", encoding="utf-8")

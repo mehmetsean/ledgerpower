@@ -15,6 +15,7 @@ from hypothesis import strategies as st
 from ledgerpower.flowcheck import check_flow, check_workflows
 from ledgerpower.flowsim import MAX_ACTIONS
 from ledgerpower.solutioncheck import MAX_BYTES, Finding, parse_xml
+from tests import solution_support
 from tests.flow_support import FILE, FLOW, WAIT, definition, load_flow
 from tests.solution_support import ROOT, SOURCE, copy_solution, edit
 
@@ -1014,6 +1015,18 @@ def test_a_finder_file_in_workflows_is_skipped(tmp_path: Path) -> None:
     root = copy_solution(tmp_path / "src")
     (root / "Workflows" / ".DS_Store").write_bytes(b"x")
     assert check_workflows(root) == []
+
+
+def test_a_test_copy_leaves_finder_files_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    (source / "Roles").mkdir(parents=True)
+    (source / "Roles" / ".DS_Store").write_bytes(b"x")
+    (source / "Roles" / "a.xml").write_bytes(b"x")
+    monkeypatch.setattr(solution_support, "SOURCE", source)
+    root = copy_solution(tmp_path / "src")
+    assert sorted(p.name for p in root.rglob("*")) == ["Roles", "a.xml"]
 
 
 @pytest.mark.parametrize("kind", ["folder", "link"])

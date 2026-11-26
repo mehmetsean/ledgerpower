@@ -75,6 +75,7 @@ Other things seen:
 - The CLI package is built for .NET 10 (its tool folder is `net10.0`) and ran on the .NET 11.0.0 runtime with no roll forward variable set.
 - The YAML source layout: `solution unpack help` lists no option for a source format, and no other local command was found that writes that layout. The pages that describe it name Git integration and `pac solution clone`, which need an environment. See [ADR 1](adr/0001-xml-solution-layout.md).
 - A pack that succeeds does not show that an import succeeds.
+- With a `.DS_Store` file in `Roles` or in `Entities/tzk_invoice/SavedQueries`, `solution pack` failed with "Data at the root level is invalid. Line 1, position 1" (observed once, not reproduced by a script).
 
 ## Settings file compared with `create-settings`
 

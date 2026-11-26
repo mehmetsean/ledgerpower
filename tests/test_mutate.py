@@ -11,7 +11,7 @@ from hypothesis import strategies as st
 
 from ledgerpower.mutate import COPIED, Copy, MutateError, Planted, plant
 from tests.mutate_support import EXPECTED
-from tests.solution_support import ROOT
+from tests.solution_support import FINDER, ROOT, copy_solution
 
 RULES = [
     "broken-role-xml",
@@ -49,7 +49,7 @@ def files(root: Path) -> dict[str, bytes]:
     for item in COPIED:
         start = root / item
         for path in [start] if start.is_file() else sorted(start.rglob("*")):
-            if path.is_file():
+            if path.is_file() and path.name != ".DS_Store":
                 found[path.relative_to(root).as_posix()] = path.read_bytes()
     return found
 
@@ -246,13 +246,27 @@ def test_no_temp_folder_is_a_clean_error(
 
 
 def copy_root(target: Path) -> Path:
-    shutil.copytree(ROOT / "solution" / "src", target / "solution" / "src")
+    copy_solution(target / "solution" / "src")
     shutil.copy(
         ROOT / "solution" / "deployment-settings.json",
         target / "solution" / "deployment-settings.json",
     )
-    shutil.copytree(ROOT / "connector", target / "connector")
+    shutil.copytree(ROOT / "connector", target / "connector", ignore=FINDER)
     return target
+
+
+def test_finder_files_are_not_copied_or_picked(tmp_path: Path) -> None:
+    root = copy_root(tmp_path / "root")
+    for folder in (root / "solution" / "src").rglob("*"):
+        if folder.is_dir():
+            (folder / ".DS_Store").write_bytes(b"x")
+    for seed in range(8):
+        planted = plant(root, seed)
+        try:
+            assert not list(planted[0].folder.parent.rglob(".DS_Store"))
+            assert not any("DS_Store" in p.description for p in planted)
+        finally:
+            remove(planted)
 
 
 @settings(max_examples=25, deadline=None)
