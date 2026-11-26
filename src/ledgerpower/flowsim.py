@@ -304,7 +304,7 @@ def apply(name: str, args: list[object], scope: Mapping[str, object]) -> object:
     if name == "toLower":
         if not isinstance(args[0], str):
             raise FlowError("toLower needs text")
-        lowered = args[0].lower()
+        lowered = "".join(char.lower() for char in args[0])
         if len(lowered) > MAX_TEXT:
             raise FlowError(f"a toLower result has at most {MAX_TEXT} characters")
         return lowered
