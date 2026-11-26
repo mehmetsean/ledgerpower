@@ -9,6 +9,7 @@ from xml.sax.saxutils import quoteattr
 
 from ledgerpower.files import linked_parent
 from ledgerpower.money import MAX_CENTS, cents_to_amount
+from ledgerpower.output import run_cli
 
 ROOT = Path(__file__).resolve().parent.parent
 SOLUTION = ROOT / "solution" / "src"
@@ -348,4 +349,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli(lambda: main()))

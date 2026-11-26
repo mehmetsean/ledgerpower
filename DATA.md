@@ -1,6 +1,6 @@
 # Data
 
-All business data in this repo is synthetic. No data file from synthbiz is stored in the repo: the tests, the seed tool and the demo build generate it at run time. The demo page `demo/index.html` holds totals computed from that data, and carries the same all rights reserved notice as the code.
+All business data in this repo is synthetic. No data file from synthbiz is stored in the repo: the tests, the seed tool, the demo build and the README check (`scripts/reproduce_readme.py`) generate it at run time. The demo page `demo/index.html` holds values computed from that data: totals, and one row per synthetic invoice (id, invoice date, due date, amount in cents and first payment date) for the component on the page. `demo/run.html` shows one of those invoices with placeholder users. Both pages carry the same all rights reserved notice as the code (`tests/test_demo.py`).
 
 Used: synthbiz (https://github.com/mehmetsean/synthbiz, tag v0.3.0, commit 5ce1ee1e0b555e52c168f271303bb99308a3eaa7), installed with `make setup`. The synthbiz LICENSE file at that commit reads: Copyright (c) 2026 Mehmet Tuzunkan. All rights reserved. Check: `gh api "repos/mehmetsean/synthbiz/contents/LICENSE?ref=5ce1ee1e0b555e52c168f271303bb99308a3eaa7" --jq .content | base64 -d | head -1`
 

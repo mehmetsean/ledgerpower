@@ -23,7 +23,7 @@ Third-party file in this repo: `src/ledgerpower/schemas/workflowdefinition-2016-
 
 hatchling is the build backend and is not installed in the check environment. Its license is MIT. Check: `gh api repos/pypa/hatch/license --jq .license.spdx_id`.
 
-Node dev tools for the code component (`component/package.json`, installed by `make setup` with `npm ci` from `component/package-lock.json`). None is shipped inside the component bundle except the component's own code. Licenses as listed in the installed `package.json` of each package (check, in `component/`: `node -p "require('./node_modules/vitest/package.json').license"`, repeated for each name):
+Node dev tools for the code component (`component/package.json`, installed by `make setup` with `npm ci` from `component/package-lock.json`). The component bundle holds the component's own code and small helper code that the build tools write into it. Licenses as listed in the installed `package.json` of each package (check, in `component/`: `node -p "require('./node_modules/vitest/package.json').license"`, repeated for each name):
 
 - vitest 5.1.2: MIT
 - @vitest/coverage-v8 5.1.2: MIT
@@ -48,10 +48,11 @@ Licenses in the lock file (run in `component/`; a package with no license field 
 At the time of writing the licenses named are MIT, Apache-2.0, ISC, BSD-2-Clause, BSD-3-Clause, MPL-2.0, BlueOak-1.0.0, 0BSD, CC-BY-4.0, Python-2.0 and "SEE LICENSE IN LICENSE", and a few packages show "none".
 
 - pcf-scripts and pcf-start: Microsoft's terms (file `LICENSE`, "Microsoft Software License Terms, Microsoft PowerApps CLI"). Section 1 of those terms grants the right to install and use copies to develop and test applications. These two packages are development tools only and are not redistributed. Check that the build output holds none of them: `make node-build` greps the built bundle (`bundle.js` under the `out` folder) for the dev tool names and fails on a hit.
+- The built bundle is copied into `demo/index.html`. Besides this repo's code it holds the webpack runtime code (webpack, MIT) and helper functions written by Babel (@babel/helpers, MIT). The same bundle is in the zip that `make pack` builds. That code keeps its own license, shown under "Code inside the component bundle" below, and is excluded from the all rights reserved notice. Check, in `component/`: `node -p "require('./node_modules/webpack/package.json').license"` and the same for `@babel/helpers`; the texts are the `LICENSE` files of the two packages.
 - caniuse-lite (a dependency of the build tools, license CC-BY-4.0): attribution is to the caniuse.com data authors. Its data is not in the bundle (the same grep checks the name).
 - Microsoft.PowerApps.MSBuild.Pcf 1.52.1 (pinned in `component/component.pcfproj`): never restored here, so only its `.nuspec` and `LICENSE.txt` were read from the nupkg on nuget.org. The license is the same Microsoft terms ("Microsoft Software License Terms, Microsoft PowerApps CLI"), which allow use to develop and test your applications. The `.nuspec` marks it a development dependency.
 
-synthbiz 0.3.0 (the author's own project, installed by `make setup` at commit 5ce1ee1e0b555e52c168f271303bb99308a3eaa7, used by the tests, `tools/seed_approvals.py` and `tools/build_demo.py`): all rights reserved by the same author, and its data is not stored in the repo except as totals on the demo page. See [DATA.md](DATA.md) for the check commands. The repo license does not cover the synthbiz code or its data.
+synthbiz 0.3.0 (the author's own project, installed by `make setup` at commit 5ce1ee1e0b555e52c168f271303bb99308a3eaa7, used by the tests, `tools/seed_approvals.py`, `tools/build_demo.py` and `scripts/reproduce_readme.py`): all rights reserved by the same author, and its data is not stored in the repo except for the values on the demo pages. See [DATA.md](DATA.md) for the check commands. The repo license does not cover the synthbiz code or its data.
 
 GitHub Actions used by the workflow are pinned by commit hash in `.github/workflows/ci.yml` and are not stored in the repo. License of each repository as GitHub reports it (check: `gh api repos/actions/checkout/license --jq .license.spdx_id`, repeated for each name):
 
@@ -96,3 +97,58 @@ python3 -c 'import json,os,re,pathlib; root=pathlib.Path(os.environ.get("NUGET_P
 - YamlDotNet 18.1.0: MIT
 
 Microsoft documentation: the command names, the layout facts in docs/spec.md and some connector names in the flow were read from learn.microsoft.com pages (URLs and read dates are in the spec, the ADRs, docs/local-limits.md and docs/benchmark.md). No documentation text is copied; the one Microsoft file copied into the repo is the schema named above. Power Platform, Dataverse and Power Fx are trademarks of Microsoft, and this repo is not affiliated with Microsoft.
+
+## Code inside the component bundle
+
+webpack runtime code (webpack 5.113.0), MIT License:
+
+```
+Copyright JS Foundation and other contributors
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+'Software'), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED 'AS IS', WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT.
+IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY
+CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE
+SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```
+
+Babel helper code (@babel/helpers 7.29.15), MIT License:
+
+```
+MIT License
+
+Copyright (c) 2014-present Sebastian McKenzie and other contributors
+Copyright (c) 2014-present, Facebook, Inc. (ONLY ./src/helpers/regenerator* files)
+
+Permission is hereby granted, free of charge, to any person obtaining
+a copy of this software and associated documentation files (the
+"Software"), to deal in the Software without restriction, including
+without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to
+permit persons to whom the Software is furnished to do so, subject to
+the following conditions:
+
+The above copyright notice and this permission notice shall be
+included in all copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND,
+EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF
+MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND
+NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION
+OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION
+WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+```

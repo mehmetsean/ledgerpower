@@ -74,7 +74,7 @@ def test_the_zip_is_uploaded_only_when_the_repo_is_not_private() -> None:
     job = text.split("\n  ci:\n")[0]
     last = re.split(r"(?m)^      - ", job)[-1]
     assert "upload-artifact@" in last
-    assert job.index("run: make bench") < job.index("upload-artifact@")
+    assert job.index("run: make readme") < job.index("upload-artifact@")
 
 
 def test_every_setup_or_upload_action_skips_a_private_repo() -> None:

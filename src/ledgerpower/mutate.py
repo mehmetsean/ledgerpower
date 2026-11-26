@@ -9,6 +9,7 @@ from pathlib import Path
 from typing import Any
 
 from ledgerpower.files import linked_parent
+from ledgerpower.solutioncheck import finder_names
 
 SOURCE = "solution/src"
 SETTINGS = "solution/deployment-settings.json"
@@ -340,8 +341,7 @@ def copy_parts(root: Path, target: Path) -> None:
                 raise OSError("link")
             (target / item).parent.mkdir(parents=True, exist_ok=True)
             if start.is_dir():
-                skip = shutil.ignore_patterns(".DS_Store")
-                shutil.copytree(start, target / item, ignore=skip)
+                shutil.copytree(start, target / item, ignore=finder_names)
             else:
                 shutil.copyfile(start, target / item)
     except (OSError, shutil.Error):

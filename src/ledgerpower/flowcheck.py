@@ -30,6 +30,7 @@ from ledgerpower.flowsim import (
     shown,
     topological,
 )
+from ledgerpower.output import run_cli
 from ledgerpower.pac import clean
 from ledgerpower.solutioncheck import (
     Finding,
@@ -754,4 +755,4 @@ def main(argv: Sequence[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run_cli(lambda: main(sys.argv[1:])))

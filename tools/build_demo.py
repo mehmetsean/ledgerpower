@@ -1,16 +1,29 @@
 import argparse
 import html
+import json
 import os
 import sys
 import tempfile
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
+from xml.etree import ElementTree
 
 from ledgerpower.aging import Bucket, build_buckets
+from ledgerpower.flowcheck import to_mermaid
+from ledgerpower.flowsim import ActionResult, FlowError, RunTrace, run
 from ledgerpower.notice import NOTICE
+from ledgerpower.output import run_cli
 from ledgerpower.pac import clean
-from ledgerpower.synthmap import SynthError, parse_cents, parse_date, read_rows
+from ledgerpower.solutioncheck import XmlRefused, parse_xml
+from ledgerpower.synthmap import (
+    SynthError,
+    parse_cents,
+    parse_date,
+    placeholder_user,
+    read_rows,
+)
+from tools.flow_svg import DiagramError, render_svg
 
 ROOT = Path(__file__).resolve().parent.parent
 SYNTH_TAG = "v0.3.0"
@@ -18,6 +31,33 @@ SYNTH_SEED = 42
 SYNTH_MONTHS = 12
 SYNTH_SIZE = "small"
 DEFAULT_OUT = ROOT / "demo" / "index.html"
+RUN_PAGE = "run.html"
+BUNDLE = ROOT / "component" / "out" / "controls" / "AgingBuckets" / "bundle.js"
+SCRIPT = ROOT / "tools" / "demo_page.js"
+LIMITS = ROOT / "docs" / "local-limits.md"
+FLOW = (
+    ROOT
+    / "solution/src/Workflows"
+    / "InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json"
+)
+ENTITIES = ROOT / "solution/src/Entities"
+CHOICES = {"tzk_status": "tzk_invoice", "tzk_decision": "tzk_approval"}
+DECISION_STEP = "Decision"
+BUNDLE_NOTE = (
+    "The component script in this page also holds webpack runtime code (webpack) "
+    "and Babel helper code (@babel/helpers), both under the MIT License. That code "
+    "keeps its own license and is excluded from the all rights reserved notice. "
+    "The license texts are in THIRD_PARTY_NOTICES.md of the repository."
+)
+FIRST_DAY = "2025-06-30"
+THRESHOLD_CENTS = 100_000
+WAIT = "Wait_for_approval"
+APPROVER = "AP_APPROVER_1"
+LABELS = ("Ran locally", "Checked as text", "Written, not run yet")
+CSP = (
+    "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; "
+    "img-src data:; base-uri 'none'; form-action 'none'"
+)
 AS_OF = (date(2025, 3, 31), date(2025, 6, 30), date(2025, 9, 30), date(2025, 12, 31))
 DISCLAIMER = (
     "Decision support only. Not legal, tax, accounting or assurance advice. "
@@ -83,7 +123,24 @@ th[scope="row"] { text-align: left; font-weight: 400; }
   background: var(--color-bar);
   border-radius: 0.25rem;
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+a { color: var(--color-bar); }
+:focus-visible { outline: 3px solid var(--color-bar); outline-offset: 2px; }
+input { font: inherit; padding: var(--space-2); max-width: 100%; }
+label { display: block; font-weight: 600; margin-bottom: var(--space-2); }
+.flow { display: block; width: 100%; max-width: 22rem; margin: 0 auto; }
+.flow .box { fill: var(--color-surface); stroke: var(--color-border); }
+.flow .line { fill: none; stroke: var(--color-border); stroke-width: 2; }
+.flow text { fill: var(--color-text); text-anchor: middle; }
+.flow .name { font-size: 14px; font-weight: 600; }
+.flow .after { font-size: 11px; fill: var(--color-muted); }
+code { overflow-wrap: anywhere; }
+th code { overflow-wrap: break-word; }
+thead th { text-align: left; }
+.status { table-layout: fixed; }
+.status th, .status td { vertical-align: top; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
 """
 
 
@@ -93,7 +150,10 @@ def format_cents(cents: int) -> str:
     return f"{sign}{whole:,}.{rest:02d}"
 
 
-def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
+Invoice = tuple[str, date, date, int, date | None]
+
+
+def invoice_rows(data: Path) -> list[Invoice]:
     invoices = read_rows(
         data / "ap_invoices.csv",
         ("invoice_id", "invoice_date", "due_date", "amount_cents"),
@@ -101,14 +161,15 @@ def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
     payments = read_rows(
         data / "ap_payments.csv", ("invoice_id", "payment_date", "amount_cents")
     )
-    paid = set()
+    paid: dict[str, date] = {}
     for number, payment in enumerate(payments, start=1):
         if not payment["invoice_id"]:
             raise SynthError(f"payment row {number}: invoice_id is empty")
         parse_cents(payment["amount_cents"], "payment amount_cents")
-        if parse_date(payment["payment_date"], "payment_date") <= as_of:
-            paid.add(payment["invoice_id"].casefold())
-    rows = []
+        day = parse_date(payment["payment_date"], "payment_date")
+        key = payment["invoice_id"].casefold()
+        paid[key] = min(day, paid.get(key, day))
+    rows: list[Invoice] = []
     seen: set[str] = set()
     for number, row in enumerate(invoices, start=1):
         key = row["invoice_id"].casefold()
@@ -117,13 +178,24 @@ def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
         if key in seen:
             raise SynthError(f"invoice id {clean(row['invoice_id'])} repeats")
         seen.add(key)
-        if parse_date(row["invoice_date"], "invoice_date") > as_of:
-            continue
-        if key in paid:
-            continue
-        due = parse_date(row["due_date"], "due_date")
-        rows.append((due, parse_cents(row["amount_cents"], "amount_cents")))
+        rows.append(
+            (
+                row["invoice_id"],
+                parse_date(row["invoice_date"], "invoice_date"),
+                parse_date(row["due_date"], "due_date"),
+                parse_cents(row["amount_cents"], "amount_cents"),
+                paid.get(key),
+            )
+        )
     return rows
+
+
+def open_rows(data: Path, as_of: date) -> list[tuple[date, int]]:
+    return [
+        (due, cents)
+        for _, dated, due, cents, paid in invoice_rows(data)
+        if dated <= as_of and (paid is None or paid > as_of)
+    ]
 
 
 def section(as_of: date, buckets: list[Bucket]) -> str:
@@ -154,30 +226,216 @@ def section(as_of: date, buckets: list[Bucket]) -> str:
     return "\n".join(lines)
 
 
-def build_page(data: Path) -> str:
-    parts = [section(d, build_buckets(open_rows(data, d), d)) for d in AS_OF]
+def script_json(value: object) -> str:
+    return json.dumps(value, separators=(",", ":")).replace("<", "\\u003c")
+
+
+def script_text(text: str) -> str:
+    if "</script" in text.casefold() or "<!--" in text:
+        raise SynthError("a script holds text that would end its element")
+    return f"<script>\n{text.rstrip()}\n</script>"
+
+
+def status_rows(text: str) -> list[tuple[str, str]]:
+    part = text.partition("## Parts of the solution")[2].partition("\n## ")[0]
+    rows = []
+    for line in part.splitlines():
+        cells = [c.strip() for c in line.strip("|").split("|")]
+        if not line.startswith("|") or cells[0] in ("Part", "---"):
+            continue
+        if len(cells) < 3 or not cells[2].startswith(LABELS):
+            raise SynthError("a status row has no label")
+        rows.append((cells[0], cells[2]))
+    if not rows:
+        raise SynthError("the status table is empty")
+    return rows
+
+
+def status_table() -> str:
+    lines = [
+        '<table class="status">',
+        "<caption>What ran, what was only read, what never ran</caption>",
+        '<thead><tr><th scope="col">Part</th><th scope="col">Status</th></tr></thead>',
+        "<tbody>",
+    ]
+    for row in status_rows(LIMITS.read_text(encoding="utf-8")):
+        part, status = (html.escape(x.replace("`", "")) for x in row)
+        lines.append(f'<tr><th scope="row">{part}</th><td>{status}</td></tr>')
+    return "\n".join([*lines, "</tbody>", "</table>"])
+
+
+def shell(title: str, body: str) -> str:
     return (
         "<!DOCTYPE html>\n"
         '<html lang="en">\n<head>\n<meta charset="utf-8">\n'
+        f'<meta http-equiv="Content-Security-Policy" content="{CSP}">\n'
         '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-        "<title>ledgerpower: open invoices by age (synthetic data)</title>\n"
+        f"<title>{title}</title>\n"
+        '<link rel="icon" href="data:,">\n'
         f"<style>\n{STYLE}</style>\n</head>\n<body>\n<main>\n"
+        f"{body}"
+        f'\n<p class="note">{html.escape(DISCLAIMER)}</p>\n'
+        f'<p class="note">{html.escape(NOTICE)}</p>\n'
+        '<p class="note">Not affiliated with Microsoft.</p>\n'
+        "</main>\n</body>\n</html>\n"
+    )
+
+
+def build_page(data: Path, bundle: str) -> str:
+    rows = [
+        [name, dated.isoformat(), due.isoformat(), cents, str(paid or "")]
+        for name, dated, due, cents, paid in invoice_rows(data)
+    ]
+    parts = [section(d, build_buckets(open_rows(data, d), d)) for d in AS_OF]
+    first = min((str(r[1]) for r in rows), default=FIRST_DAY)
+    body = (
         "<h1>Open invoices by age</h1>\n"
         f'<p class="note">Synthetic data from synthbiz {SYNTH_TAG} (seed {SYNTH_SEED}, '
         f"{SYNTH_MONTHS} months, {SYNTH_SIZE} size). "
-        "No real company, vendor or person is shown.</p>\n"
-        '<p class="note">The five age groups use the same edges as the AgingBuckets '
-        "component: not yet due, 1 to 30, 31 to 60, 61 to 90 and over 90 days late. "
-        "The totals on this page are computed by a Python version of that logic that "
-        "is checked against the same case file. The built component is not mounted "
-        "on this page. An invoice counts as open on a date when it is dated on or "
-        "before that date and has no payment dated on or before it. A payment closes the invoice "
-        "whatever its amount, so partial and repeated payments are not modeled.</p>\n"
+        "No real company, vendor or person is shown. Nothing here ran in Power "
+        "Platform.</p>\n"
+        f'<p><a href="{RUN_PAGE}">A simulated run of the approval flow</a></p>\n'
+        "<section>\n<h2>The built component</h2>\n"
+        '<p class="note">This table is drawn by the built AgingBuckets bundle, '
+        "mounted on this page with a fake context. A fake context is not a Power "
+        "Platform app.</p>\n"
+        '<label for="asof">As-of date</label>\n'
+        f'<input type="date" id="asof" value="{FIRST_DAY}" min="{first}" '
+        'max="2025-12-31">\n'
+        '<p id="shown" role="status">This part needs JavaScript.</p>\n'
+        '<div id="component"></div>\n'
+        f'<p class="note">{html.escape(BUNDLE_NOTE)}</p>\n</section>\n'
+        "<h2>The same totals computed in Python</h2>\n"
+        '<p class="note">A Python version of the bucket logic computed these four '
+        "dates. A test compares them with what the component draws. An invoice "
+        "counts as open on a date when it is dated on or before that date and has "
+        "no payment dated on or before it. A payment closes the invoice whatever "
+        "its amount, so partial and repeated payments are not modeled.</p>\n"
         + "\n".join(parts)
-        + f'\n<p class="note">{html.escape(DISCLAIMER)}</p>\n'
-        f'<p class="note">{html.escape(NOTICE)}</p>\n'
-        "</main>\n</body>\n</html>\n"
+        + "\n<section>\n<h2>The approval flow file</h2>\n"
+        '<p class="note">Drawn from the Mermaid text of the flow file. The flow '
+        "was never imported or run.</p>\n"
+        + render_svg(to_mermaid(FLOW))
+        + "\n</section>\n<section>\n<h2>Status</h2>\n"
+        + status_table()
+        + "\n</section>\n"
+        f'<script type="application/json" id="rows">{script_json(rows)}</script>\n'
+        + script_text(bundle)
+        + "\n"
+        + script_text(SCRIPT.read_text(encoding="utf-8"))
     )
+    return shell("ledgerpower: open invoices by age (synthetic data)", body)
+
+
+def simulated_run(data: Path) -> tuple[str, int, RunTrace]:
+    rows = read_rows(
+        data / "ap_invoices.csv", ("invoice_id", "amount_cents", "created_by")
+    )
+    for row in rows:
+        cents = parse_cents(row["amount_cents"], "amount_cents")
+        if cents >= THRESHOLD_CENTS:
+            break
+    else:
+        raise SynthError("no invoice reaches the threshold")
+    definition = json.loads(FLOW.read_text(encoding="utf-8"))
+    invoice = {
+        "tzk_invoiceid": row["invoice_id"],
+        "tzk_name": row["invoice_id"],
+        "tzk_amountcents": cents,
+        "tzk_enteredby": placeholder_user(row["created_by"]),
+    }
+    answer = {
+        "outcome": "Approve",
+        "responses": [
+            {
+                "responder": {"email": placeholder_user(APPROVER)},
+                "responseDate": FIRST_DAY,
+            }
+        ],
+    }
+    trace = run(
+        definition["properties"]["definition"],
+        invoice,
+        {WAIT: ActionResult("Succeeded", answer)},
+    )
+    return row["invoice_id"], cents, trace
+
+
+def choice_labels(entities: Path = ENTITIES) -> dict[str, dict[str, str]]:
+    result = {}
+    for column, table in CHOICES.items():
+        try:
+            root = parse_xml((entities / table / "Entity.xml").read_bytes())
+        except (OSError, XmlRefused, ElementTree.ParseError):
+            raise SynthError(f"{table}: cannot read the choices") from None
+        found = {}
+        for attribute in root.iter("attribute"):
+            if attribute.get("PhysicalName") != column:
+                continue
+            for option in attribute.iter("option"):
+                label = option.find("labels/label")
+                if label is not None:
+                    found[option.get("value", "")] = label.get("description", "")
+        if not found:
+            raise SynthError(f"{table}: no choices for {column}")
+        result[column] = found
+    return result
+
+
+def named(column: str, value: object, labels: dict[str, dict[str, str]]) -> str:
+    label = labels.get(column, {}).get(str(value))
+    return f"{value} ({label})" if label else f"{value}"
+
+
+def written(step: str, inputs: object, labels: dict[str, dict[str, str]]) -> str:
+    if inputs is None:
+        return "nothing"
+    if not isinstance(inputs, dict):
+        column = "tzk_decision" if step == DECISION_STEP else ""
+        return f"value {named(column, inputs, labels)}"
+    found = inputs.get("parameters")
+    if not isinstance(found, dict):
+        return "nothing"
+    items = [
+        f"{k[5:]} = {named(k[5:], v, labels)}"
+        for k, v in found.items()
+        if k.startswith("item/")
+    ]
+    return "; ".join(items) or "an approval request (simulated, nothing is sent)"
+
+
+def build_run_page(data: Path) -> str:
+    name, cents, trace = simulated_run(data)
+    labels = choice_labels()
+    lines = [
+        "<table>",
+        "<caption>Steps of the run, simulated locally, not a flow run</caption>",
+        '<thead><tr><th scope="col">Step and result</th>'
+        '<th scope="col">What the step sets</th></tr></thead>',
+        "<tbody>",
+    ]
+    for step in trace.steps:
+        name_html = html.escape(step.name).replace("_", "_<wbr>")
+        lines.append(
+            f'<tr><th scope="row"><code>{name_html}</code><br>'
+            f"{step.status}</th>"
+            "<td><code>"
+            f"{html.escape(written(step.name, step.inputs, labels))}</code></td></tr>"
+        )
+    lines += ["</tbody>", "</table>"]
+    body = (
+        "<h1>Approval run: simulated locally, not a flow run</h1>\n"
+        '<p class="note">A small Python model read the flow file and ran it for one '
+        "invoice of the synthetic data. It shows what the model does with the file, "
+        "not what Power Automate does.</p>\n"
+        '<p><a href="index.html">Back to the open invoices</a></p>\n'
+        f"<section>\n<h2>Input</h2>\n<p>Invoice {html.escape(name)} of "
+        f"{format_cents(cents)} USD (synthetic data). The threshold is "
+        f"{format_cents(THRESHOLD_CENTS)} USD. The answer is Approve from "
+        f"<code>{placeholder_user(APPROVER)}</code>, a placeholder address.</p>\n"
+        "</section>\n<section>\n<h2>Steps</h2>\n" + "\n".join(lines) + "\n</section>"
+    )
+    return shell("ledgerpower: simulated approval run (synthetic data)", body)
 
 
 def write_page(text: str, out: Path) -> None:
@@ -200,7 +458,14 @@ def write_page(text: str, out: Path) -> None:
             os.unlink(name)
 
 
-def generated_page() -> str:
+def build_pages(data: Path, bundle: str) -> dict[str, str]:
+    return {
+        "index.html": build_page(data, bundle),
+        RUN_PAGE: build_run_page(data),
+    }
+
+
+def generated_pages(bundle: str) -> dict[str, str]:
     from synthbiz.generate import Params, generate
     from synthbiz.io import write_dataset
 
@@ -218,25 +483,48 @@ def generated_page() -> str:
                 ),
                 data,
             )
-            return build_page(data)
+            return build_pages(data, bundle)
     except OSError:
         raise SynthError("cannot use a temp folder") from None
+
+
+def read_bundle(path: Path) -> str:
+    try:
+        return path.read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        raise SynthError("no component bundle; run make node-build") from None
 
 
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(prog="build_demo")
     parser.add_argument("--data", type=Path)
-    parser.add_argument("--out", type=Path, default=DEFAULT_OUT)
+    parser.add_argument("--out", type=Path, default=DEFAULT_OUT.parent)
+    parser.add_argument("--bundle", type=Path, default=BUNDLE)
+    parser.add_argument("--check", action="store_true")
     args = parser.parse_args(argv)
     try:
-        text = build_page(args.data) if args.data else generated_page()
-        write_page(text, args.out)
-    except SynthError as error:
+        bundle = read_bundle(args.bundle)
+        pages = build_pages(args.data, bundle) if args.data else generated_pages(bundle)
+        if args.check:
+            old = [
+                name
+                for name, text in pages.items()
+                if not (args.out / name).is_file()
+                or (args.out / name).read_bytes() != text.encode("utf-8")
+            ]
+            if old:
+                print(f"Out of date: {', '.join(old)}; run make demo")
+                return 1
+            print("demo check ok")
+            return 0
+        for name, text in pages.items():
+            write_page(text, args.out / name)
+    except (SynthError, FlowError, DiagramError) as error:
         print(f"Error: {error}")
         return 1
-    print(f"Wrote {clean(args.out.name)}")
+    print(f"Wrote {', '.join(pages)}")
     return 0
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli(lambda: main()))

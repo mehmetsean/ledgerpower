@@ -5,6 +5,7 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
+from ledgerpower.output import run_cli
 from ledgerpower.pac import clean
 from ledgerpower.solutioncheck import Finding, ReadError, read_bytes
 
@@ -462,4 +463,4 @@ def main(argv: Sequence[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run_cli(lambda: main(sys.argv[1:])))

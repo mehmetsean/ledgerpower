@@ -5,6 +5,7 @@ from pathlib import Path
 
 from ledgerpower.files import WriteError, replace_file
 from ledgerpower.notice import VERSION
+from ledgerpower.output import run_cli
 from ledgerpower.solutioncheck import ReadError, read_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -113,4 +114,4 @@ def main(argv: Sequence[str], root: Path = ROOT) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run_cli(lambda: main(sys.argv[1:])))

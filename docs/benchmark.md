@@ -1,10 +1,12 @@
-# Planted defect benchmark
+# Benchmarks
+
+## Planted defects
 
 This measures rule coverage. It does not measure what a Power Platform import would catch: nothing here was imported into an environment.
 
-## What is measured
+### What is measured
 
-`ledgerpower.mutate.plant` copies `solution/src`, `solution/deployment-settings.json` and `connector/` (without `.DS_Store` files) to a temp folder once per defect and changes one file in each copy. The seed (42) picks the target where a defect has more than one, for example which role or which column.
+`ledgerpower.mutate.plant` copies `solution/src`, `solution/deployment-settings.json` and `connector/` (without regular files named `.DS_Store`; a folder with that name is copied and a link is refused) to a temp folder once per defect and changes one file in each copy. The seed (42) picks the target where a defect has more than one, for example which role or which column.
 
 Two groups:
 
@@ -18,7 +20,7 @@ Two ways to find a defect:
 
 Both are first run on an unchanged copy, and the run stops if the validators report anything there or the baseline fails.
 
-## Commands
+### Commands
 
 From the repo root, after `make setup`:
 
@@ -33,7 +35,7 @@ make bench-write
 Machine of the last write: macOS 27.2.1 arm64, Python 3.12.13, .NET SDK 11.0.100, Power Platform CLI 2.16.1.
 <!-- machine end -->
 
-## Results
+### Results
 
 <!-- results start -->
 Findings of the validators on the clean copy: 0. The clean copy is well formed and packs.
@@ -71,9 +73,44 @@ Findings of the validators on the clean copy: 0. The clean copy is well formed a
 | [element-outside-the-schema](https://learn.microsoft.com/troubleshoot/power-platform/dataverse/working-with-solutions/this-solution-package-cannot-be-imported) | solution/src/Entities/tzk_vendor/Entity.xml | not found | not found |
 <!-- results end -->
 
-## Limits
+### Limits
 
 - 24 defects, one seed, one change each. The share found says nothing about how often such mistakes happen.
 - The documented group is small and picked by hand: 2 errors whose cause, as the page words it, we made by editing a source file. It is not a survey of import errors.
 - A pack that exits with 0 does not show that an import succeeds, and a finding does not show that an import would fail.
 - One machine and one CLI version for the recorded line.
+
+## Age buckets and bundle size
+
+`buildBuckets` (`component/AgingBuckets/aging.ts`) passes over the rows once. The baseline (`component/bench/filter.ts`) filters all rows once for each of the five buckets and then adds each result. Both get the same synthetic rows, made by `component/bench/run.mjs` from a fixed seed, with the as-of date 2025-06-30. Each time is the median of 5 runs in one Node process, with no warm up run left out. The TypeScript is compiled by the `typescript` package, not by the production bundler, so the times are of the source logic and not of the bundle. The bundle size is that of the file that `npm run build -- --buildMode production` writes.
+
+From the repo root, after `make setup`:
+
+```
+make node-bench
+make node-bench-write
+```
+
+`make node-bench` builds the production bundle, runs both on every size and fails when the totals differ or when the next block differs from the run. It does not check the times.
+
+<!-- buckets start -->
+Production bundle: 5418 bytes.
+
+| Synthetic rows | Open amount in cents | Same totals from both |
+| --- | --- | --- |
+| 1000 | 489030867 | yes |
+| 10000 | 4982393997 | yes |
+| 100000 | 50033607764 | yes |
+<!-- buckets end -->
+
+The times below are a record of one run of `make node-bench-write` on one machine. No check repeats them, and they say nothing about an app or the service.
+
+<!-- speed start -->
+Machine of the last write: darwin 27.2.0 arm64, Apple M4, Node 26.13.0.
+
+| Synthetic rows | buildBuckets, ms | Filter per bucket, ms |
+| --- | --- | --- |
+| 1000 | 1.17 | 4.97 |
+| 10000 | 8.98 | 34.50 |
+| 100000 | 74.51 | 357.61 |
+<!-- speed end -->

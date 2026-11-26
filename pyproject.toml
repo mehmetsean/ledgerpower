@@ -39,7 +39,7 @@ packages = ["src/ledgerpower"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-n 2 --dist loadgroup --cov=ledgerpower --cov=tools --cov=benchmarks --cov-branch --cov-fail-under=90 --cov-report=term-missing"
+addopts = "-n 2 --dist loadgroup --cov=ledgerpower --cov=tools --cov=benchmarks --cov=scripts --cov-branch --cov-fail-under=90 --cov-report=term-missing"
 
 [tool.ruff]
 line-length = 88
@@ -52,7 +52,7 @@ ignore = ["E501"]
 
 [tool.mypy]
 strict = true
-files = ["src", "tests", "tools", "benchmarks"]
+files = ["src", "tests", "tools", "benchmarks", "scripts"]
 
 [[tool.mypy.overrides]]
 module = "synthbiz.*"

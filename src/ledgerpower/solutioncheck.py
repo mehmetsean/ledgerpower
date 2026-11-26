@@ -9,6 +9,7 @@ from decimal import Decimal, InvalidOperation
 from pathlib import Path
 
 from ledgerpower.money import MAX_CENTS, cents_to_amount
+from ledgerpower.output import run_cli
 from ledgerpower.pac import clean
 
 MAX_BYTES = 2_000_000
@@ -151,6 +152,10 @@ def finder_file(path: os.PathLike[str]) -> bool:
     if name != ".DS_Store":
         return False
     return os.path.isfile(path) and not os.path.islink(path)
+
+
+def finder_names(folder: str, names: list[str]) -> list[str]:
+    return [n for n in names if finder_file(Path(folder) / n)]
 
 
 class Checker:
@@ -612,4 +617,4 @@ def main(argv: Sequence[str]) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run_cli(lambda: main(sys.argv[1:])))

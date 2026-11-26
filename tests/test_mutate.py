@@ -9,9 +9,11 @@ import pytest
 from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
-from ledgerpower.mutate import COPIED, Copy, MutateError, Planted, plant
+from ledgerpower.flowcheck import check_workflows
+from ledgerpower.mutate import COPIED, Copy, MutateError, Planted, copy_parts, plant
+from ledgerpower.solutioncheck import finder_names
 from tests.mutate_support import EXPECTED
-from tests.solution_support import FINDER, ROOT, copy_solution
+from tests.solution_support import ROOT, copy_solution
 
 RULES = [
     "broken-role-xml",
@@ -251,7 +253,7 @@ def copy_root(target: Path) -> Path:
         ROOT / "solution" / "deployment-settings.json",
         target / "solution" / "deployment-settings.json",
     )
-    shutil.copytree(ROOT / "connector", target / "connector", ignore=FINDER)
+    shutil.copytree(ROOT / "connector", target / "connector", ignore=finder_names)
     return target
 
 
@@ -267,6 +269,33 @@ def test_finder_files_are_not_copied_or_picked(tmp_path: Path) -> None:
             assert not any("DS_Store" in p.description for p in planted)
         finally:
             remove(planted)
+
+
+def test_a_folder_named_like_a_finder_file_is_copied(tmp_path: Path) -> None:
+    root = copy_root(tmp_path / "root")
+    inner = root / "solution" / "src" / "Workflows" / ".DS_Store"
+    inner.mkdir()
+    (inner / "kept.txt").write_bytes(b"x")
+    copy_parts(root, tmp_path / "copy")
+    copied = tmp_path / "copy" / "solution" / "src" / "Workflows" / ".DS_Store"
+    assert (copied / "kept.txt").read_bytes() == b"x"
+    assert [f.file for f in check_workflows(tmp_path / "copy" / "solution" / "src")]
+
+
+@pytest.mark.parametrize("target", ["file", "folder", "nothing"])
+def test_a_link_named_like_a_finder_file_is_refused(
+    tmp_path: Path, target: str
+) -> None:
+    root = copy_root(tmp_path / "root")
+    (tmp_path / "file").write_bytes(b"x")
+    (tmp_path / "folder").mkdir()
+    folder = root / "solution" / "src" / "Workflows"
+    (folder / ".DS_Store").symlink_to(tmp_path / target)
+    assert check_workflows(root / "solution" / "src")
+    with pytest.raises(
+        MutateError, match="^cannot copy the folder to plant defects in$"
+    ):
+        copy_parts(root, tmp_path / "copy")
 
 
 @settings(max_examples=25, deadline=None)

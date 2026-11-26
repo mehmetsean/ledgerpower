@@ -9,5 +9,5 @@
         "resolveJsonModule": true,
         "noUncheckedIndexedAccess": true
     },
-    "include": ["AgingBuckets", "tests"]
+    "include": ["AgingBuckets", "tests", "bench"]
 }

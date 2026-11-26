@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ledgerpower: simulated approval run (synthetic data)</title>
+<link rel="icon" href="data:,">
+<style>
+:root {
+  color-scheme: light dark;
+  --color-bg: #f5f7fa;
+  --color-surface: #ffffff;
+  --color-text: #1a1d23;
+  --color-muted: #4a5160;
+  --color-border: #767e8c;
+  --color-bar: #0b5cad;
+  --space-2: 0.5rem;
+  --space-3: 0.75rem;
+  --space-4: 1rem;
+  --space-5: 1.5rem;
+  --radius: 0.5rem;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-bg: #12151b;
+    --color-surface: #1b1f27;
+    --color-text: #e8eaee;
+    --color-muted: #aab1bf;
+    --color-border: #7d8594;
+    --color-bar: #7db4f0;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: var(--font-sans);
+  line-height: 1.5;
+  color: var(--color-text);
+  background: var(--color-bg);
+}
+main { max-width: 52rem; margin: 0 auto; padding: var(--space-4); }
+h1 { font-size: 1.75rem; margin: var(--space-4) 0; }
+h2 { font-size: 1.25rem; margin: var(--space-5) 0 var(--space-2); }
+p, li { overflow-wrap: anywhere; }
+.note { color: var(--color-muted); }
+section {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: var(--space-3) var(--space-4);
+  margin-bottom: var(--space-4);
+}
+table { width: 100%; border-collapse: collapse; }
+caption { text-align: left; font-weight: 600; padding-bottom: var(--space-2); }
+th, td { padding: var(--space-2); border-top: 1px solid var(--color-border); }
+th[scope="row"] { text-align: left; font-weight: 400; }
+.num { text-align: right; font-variant-numeric: tabular-nums; }
+.bar {
+  display: block;
+  height: 0.5rem;
+  margin-top: 0.25rem;
+  margin-left: auto;
+  background: var(--color-bar);
+  border-radius: 0.25rem;
+}
+a { color: var(--color-bar); }
+:focus-visible { outline: 3px solid var(--color-bar); outline-offset: 2px; }
+input { font: inherit; padding: var(--space-2); max-width: 100%; }
+label { display: block; font-weight: 600; margin-bottom: var(--space-2); }
+.flow { display: block; width: 100%; max-width: 22rem; margin: 0 auto; }
+.flow .box { fill: var(--color-surface); stroke: var(--color-border); }
+.flow .line { fill: none; stroke: var(--color-border); stroke-width: 2; }
+.flow text { fill: var(--color-text); text-anchor: middle; }
+.flow .name { font-size: 14px; font-weight: 600; }
+.flow .after { font-size: 11px; fill: var(--color-muted); }
+code { overflow-wrap: anywhere; }
+th code { overflow-wrap: break-word; }
+thead th { text-align: left; }
+.status { table-layout: fixed; }
+.status th, .status td { vertical-align: top; overflow-wrap: anywhere; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<main>
+<h1>Approval run: simulated locally, not a flow run</h1>
+<p class="note">A small Python model read the flow file and ran it for one invoice of the synthetic data. It shows what the model does with the file, not what Power Automate does.</p>
+<p><a href="index.html">Back to the open invoices</a></p>
+<section>
+<h2>Input</h2>
+<p>Invoice API-000004 of 4,370.75 USD (synthetic data). The threshold is 1,000.00 USD. The answer is Approve from <code>user-ap-approver-1@example.invalid</code>, a placeholder address.</p>
+</section>
+<section>
+<h2>Steps</h2>
+<table>
+<caption>Steps of the run, simulated locally, not a flow run</caption>
+<thead><tr><th scope="col">Step and result</th><th scope="col">What the step sets</th></tr></thead>
+<tbody>
+<tr><th scope="row"><code>Mark_<wbr>pending</code><br>Succeeded</th><td><code>tzk_status = 512900001 (Pending)</code></td></tr>
+<tr><th scope="row"><code>Wait_<wbr>for_<wbr>approval</code><br>Succeeded</th><td><code>an approval request (simulated, nothing is sent)</code></td></tr>
+<tr><th scope="row"><code>Decision</code><br>Succeeded</th><td><code>value 512900000 (Approved)</code></td></tr>
+<tr><th scope="row"><code>Update_<wbr>invoice_<wbr>status</code><br>Succeeded</th><td><code>tzk_status = 512900002 (Approved)</code></td></tr>
+<tr><th scope="row"><code>Record_<wbr>decision</code><br>Succeeded</th><td><code>tzk_name = API-000004; tzk_invoice@odata.bind = /tzk_invoices(API-000004); tzk_decision = 512900000 (Approved); tzk_approver = user-ap-approver-1@example.invalid; tzk_decidedon = 2025-06-30</code></td></tr>
+<tr><th scope="row"><code>Reopen_<wbr>invoice</code><br>Skipped</th><td><code>nothing</code></td></tr>
+<tr><th scope="row"><code>Record_<wbr>failure</code><br>Skipped</th><td><code>nothing</code></td></tr>
+</tbody>
+</table>
+</section>
+<p class="note">Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance. The approval example is an illustration on synthetic data, not a control design for any real company, and its output is an analysis.</p>
+<p class="note">All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan</p>
+<p class="note">Not affiliated with Microsoft.</p>
+</main>
+</body>
+</html>

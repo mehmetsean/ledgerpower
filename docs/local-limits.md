@@ -6,7 +6,7 @@ Labels:
 
 - Ran locally: the code ran on this machine.
 - Checked as text: a parser or a rule checker read the file and nothing executed it.
-- Written, not run yet: no local tool can run it.
+- Written, not run yet: no local tool can run it. It has never run. Where such a row has "no" under Built, what is written is at most the files, the proof script or its guide.
 
 ## Parts of the solution
 
@@ -15,25 +15,26 @@ The column "Built" says whether the part exists in the repo today.
 | Part | Built | Local status | Checked against |
 | --- | --- | --- | --- |
 | Solution pack and unpack | yes | Ran locally with the CLI on macOS | Round trip: pack, unpack to a temp folder, compare file lists and normalized content (`tests/test_roundtrip_cli.py`) |
-| Import, publish, dependency resolution, solution checker | no | Never run | Planned proof script only |
-| Component logic, rendering and manifest | yes | Ran locally (Node, jsdom). The bundle builds with `pcf-scripts`. Never loaded in a browser harness or an app | Unit and property tests with a fake context, an axe run on the rendered table in jsdom (`component/tests/`), manifest validation by `make node-build` |
-| Component inside a model-driven or canvas app, real dataset paging and sorting | no | Never run | Planned proof step |
+| Import, publish, dependency resolution, solution checker | no | Written, not run yet | `python -m ledgerpower.proof.run` and docs/proof.md have steps for import and publish. No step runs the solution checker |
+| Component logic, rendering and manifest | yes | Ran locally (Node, jsdom). The bundle builds with `pcf-scripts` and draws the table on the demo page with a fake context. Never loaded in the test harness or an app | Unit and property tests with a fake context, an axe run on the rendered table in jsdom (`component/tests/`), manifest validation by `make node-build` |
+| Component inside a model-driven or canvas app, real dataset paging and sorting | no | Written, not run yet | docs/proof.md lists a screenshot of the component on the view. No step checks paging or sorting |
 | Table, column, relationship and role files | yes | Checked as text | `make solution`: `tools/gen_entities.py --check` and `ledgerpower.solutioncheck` (`tests/test_solutioncheck.py`). No Dataverse reads them |
 | Model-driven app, site map and invoice view | yes | Checked as text. Packed by the CLI | `tests/test_app_files.py` ties them to the table files and the component manifest. The element that binds the component to the view is our reading of the format, and no tool read it |
 | Packed zip that holds tables, roles, the app and the component | yes | Ran locally (`dotnet build` of `solution/ledgerpower.cdsproj`, run by `make pack`; it needs NuGet network access and runs npm inside the build) | `ledgerpower.zipcheck` compares the zip with the source folders: no repeated entry name, table and role names, the app module and site map entries and their root element names, the app module and site map root components, and the component files. It also checks that the flow names in `customizations.xml`, the connection reference names and the flow and variable root components match the source, that each flow file in the zip has the same bytes as the source file, and that each variable definition file is there with its root element. It reports an extra entry in the `AppModules`, `AppModuleSiteMaps`, `environmentvariabledefinitions` and `Workflows` folders of the zip, and any entry whose name is not a plain path. It compares the solution version and the component version with `VERSION` and the solution description with the license notice. Apart from these and the flow files, it checks names and root elements, not the content of the files (`tests/test_zipcheck.py` builds small zips by hand) |
 | Version stamping | yes | Ran locally | `make version` (`tools/stamp_version.py`, `tests/test_stamp_version.py`) and `make pack`. `info.version` in the Swagger file and `contentVersion` in the flow definition are separate API and flow versions: `make stamp` does not write them and `make version` does not check them. No environment read a version. The `IntroducedVersion` fields stay `1.0`, higher than the solution version; the effect on an import is not known |
 | Planted defect benchmark | yes | Ran locally: the validators, and `pac solution pack` for each planted copy | `make bench` compares a new run with docs/benchmark.md and the README sentence. Rule coverage, not import coverage |
-| Demo page `demo/index.html` | yes | Ran locally: built by `tools/build_demo.py` from synthbiz data | `tests/test_demo.py` compares the committed page with a fresh run and counts the buckets with a plain loop. A browser check with axe at 1366 and 390 px width was run by hand once on 2026-11-25 with a tool outside this repo: no console error, no horizontal overflow, no axe violation. No script in this repo repeats it |
-| Role enforcement, row ownership, sharing | no | Never run | Planned proof step |
+| Demo pages in `demo/` | yes | Ran locally: built by `tools/build_demo.py` from synthbiz data and the component bundle | `make demo-check` compares the committed pages with a fresh run, `tests/test_demo.py` counts the buckets with a plain loop and `component/tests/demo.test.ts` runs the page in jsdom. A browser check is a manual step (see below) |
+| Proof script (`src/ledgerpower/proof/`), dry run and fake runner only | yes | Ran locally: the dry run and tests with a fake runner. Never run against an environment | `tests/test_proof_run.py`, `tests/test_proof_config.py`, `tests/test_proof_runner.py` and `tests/test_proof_branches.py` |
+| Role enforcement, row ownership, sharing | no | Written, not run yet | No step of docs/proof.md checks it. A step reads that the roles exist |
 | Swagger 2.0 definition and connector properties file (`connector/`) | yes | Checked as text | `make connector` (`ledgerpower.connectorcheck`, `tests/test_connectorcheck.py`). No tool checked it against the Swagger 2.0 specification, and no environment imported it. Spectral was not used |
 | Read-only API (`src/ledgerpower/api/`) | yes | Ran locally: in process and over a loopback socket | `tests/test_api.py`, `tests/test_api_data.py`, `tests/test_api_serve.py` and `tests/test_contract.py` |
-| Connector created in an environment, a real call | no | Never run | Planned proof step |
+| Connector created in an environment, a real call | no | Written, not run yet | A step of docs/proof.md creates it. The script calls the API host directly, not through the connector |
 | Flow definition | yes | Checked as text. Packed by the CLI. Simulated locally as a model | `make flow` (`ledgerpower.flowcheck`, `tests/test_flowcheck.py`), the schema check (`tests/test_flow_schema.py`), `make pack` and the round trip. `tests/test_flowsim.py` runs the file on the model, not on the service |
-| Flow run, approval email or Teams card, retries, throttling | no | Never run | Planned proof step |
+| Flow run, approval email or Teams card, retries, throttling | no | Written, not run yet | Steps of docs/proof.md cover a run and the approval. No step checks retries or throttling |
 | Power Fx formulas | yes | Ran locally on the open-source interpreter (`Microsoft.PowerFx.Interpreter` 1.8.1, time zone UTC and invariant culture set by the test project). Not the runtime of an app | `make fx`: the cases in `formulas/*.fx.yaml` and in `tests/aging-cases.json`, and the host and loader tests in `powerfx/LedgerPower.Fx.Tests` |
-| Formulas inside an app or a Dataverse formula column | no | Never run | Not planned for v0.1 |
+| Formulas inside an app or a Dataverse formula column | no | Written, not run yet | Not planned for v0.1 |
 | Environment variable definitions and connection references of the flow | yes | Checked as text. Packed by the CLI | `make flow` ties the flow to them, `make pack` checks that the zip holds them, and the round trip keeps them. No environment read them |
-| Deployment settings file (`solution/deployment-settings.json`) | yes | Checked as text; `create-settings` ran locally (see below) | `make settings` (`ledgerpower.settings`, `tests/test_settings.py`) and `tests/test_settings_cli.py`. No import read the file |
+| Deployment settings file (`solution/deployment-settings.json`) | yes | Checked as text; `create-settings` ran locally | `make settings` (`ledgerpower.settings`, `tests/test_settings.py`) and `tests/test_settings_cli.py`. No import read the file |
 
 ## CLI commands tried
 
@@ -67,6 +68,7 @@ Tried on one machine (macOS, arm64) with Power Platform CLI 2.16.1 (`.config/dot
 | `solution pack` with the `Workflow` element inside `Other/Customizations.xml`, then `solution unpack` | Pack printed that the `Workflows` element has unexpected children and that the processing of that component would be skipped, and listed the flow root component as not defined. Unpack wrote the element to a `.data.xml` file beside the flow JSON and left `<Workflows />` empty. With the source in that layout, pack processed the flow | Ran locally; observed once, not reproduced by a script |
 | `solution pack`, `unpack` and `dotnet build` with the flow, two environment variable definitions and two connection references | Exit 0. The zip holds the flow JSON and the variable files, `customizations.xml` lists the flow and the connection references, and the round trip shows no difference. Pack prints that the two variable root components (type 380) are "not defined in customizations". The source has to list root components in the order unpack writes (29 and 380 before 62) | Ran locally; `make pack` and `tests/test_roundtrip_cli.py` repeat the pack and the round trip |
 | `solution list`, `solution import`, `solution export`, `pcf push`, `connector list`, `connector create`, `org who` | Each stopped at once with "No profiles were found on this computer. Please run 'pac auth create' to create one." Nothing was sent to an environment | Ran locally (refused); observed once, not reproduced by a script |
+| `help` of `auth create`, `auth delete`, `auth clear`, `auth list`, `org who`, `solution list`, `solution import`, `solution delete`, `connector`, `connector create` and `connector list` | Printed the options that the proof script uses. `connector` lists `list`, `init`, `create`, `download` and `update`, and no delete command | Ran locally; observed once, not reproduced by a script |
 | `solution publish`, `delete`, `upgrade`, `online-version`, `clone`, `sync`, `add-solution-component`, `solution check`, `connector update` and `connector download` | Not tried. They need an environment, and `solution check` uploads the zip | Written, not run yet |
 
 Other things seen:
@@ -76,6 +78,15 @@ Other things seen:
 - The YAML source layout: `solution unpack help` lists no option for a source format, and no other local command was found that writes that layout. The pages that describe it name Git integration and `pac solution clone`, which need an environment. See [ADR 1](adr/0001-xml-solution-layout.md).
 - A pack that succeeds does not show that an import succeeds.
 - With a `.DS_Store` file in `Roles` or in `Entities/tzk_invoice/SavedQueries`, `solution pack` failed with "Data at the root level is invalid. Line 1, position 1" (observed once, not reproduced by a script).
+
+## Browser check of the demo pages, by hand
+
+Done on 2026-11-25 on one machine. No script in this repo repeats it.
+
+- A browser tool outside this repo opened both pages at 1366 and 390 px width and ran axe: no console error, no horizontal overflow, no axe violation.
+- With Playwright at 360 px width and reduced motion set, the page was as wide as the window on both pages. Tab and Enter followed the links between the pages, Tab reached the date picker, and an arrow key changed the date and the table. No request left the local files.
+- The two screenshots under docs/screenshots/ are of the run page. Their metadata was removed.
+- To repeat the check, open both pages in a browser at 360 px width. `tests/test_demo.py` checks that the pages load nothing from outside.
 
 ## Settings file compared with `create-settings`
 
@@ -102,7 +113,7 @@ What these checks do not cover:
 
 - The fake context (`component/tests/fakes.ts`) has only the dataset fields that `index.ts` reads. It is cast to the platform type, so a change in the real platform object is not caught.
 - The next page request (`loadNextPage`) is only checked as a call on the fake. Whether the real dataset keeps earlier pages when it loads the next one was not tested. Until then the totals are only known to be right for a dataset that has one page.
-- axe runs in jsdom with the `region` and `color-contrast` rules off. An axe run on the first demo page was done by hand once (see the table above); no script in this repo repeats it. jsdom has no layout, so contrast is not measured, and the component is a fragment inside a host page.
+- axe runs in jsdom with the `region` and `color-contrast` rules off. An axe run on both demo pages was done by hand once (see "Browser check of the demo pages, by hand" above); no script in this repo repeats it. jsdom has no layout, so contrast is not measured, and the component is a fragment inside a host page.
 - The dates come from a date-only column as a JavaScript date at local midnight, and the component reads the local calendar day. That reading was not checked against a real app.
 - The component shows amounts in the number format `1,234.56` with no currency, and the labels are English only.
 - `pcf-scripts` has telemetry code. The Makefile sets `PP_TOOLS_TELEMETRY_OPTOUT=1`, and the installed code turns the client off when that variable is set (check: `grep -n optOut component/node_modules/pcf-scripts/generated/pp-tooling-telemetry-node/AppInsightsConfigUtility.js`). Network traffic was not captured.
@@ -123,7 +134,7 @@ The round trip runs on the whole source folder: the scaffold from `pac solution 
 - An XML file whose root has no children, no attributes and no text is left out on both sides, because unpack does not write it.
 - Other files (not ending in `.xml`) are compared byte for byte after the byte order mark is removed and every CRLF pair is changed to LF. A lone CR stays.
 
-The test fails, and does not skip, when the environment variable `CI` is `true` and dotnet is missing. On a laptop without dotnet it skips with a message. `make test` sets `CI=true`.
+The test fails, and does not skip, when the environment variable `CI` is `true` and dotnet is missing. On a local machine without dotnet it skips with a message. `make test` sets `CI=true`.
 
 ## Error text from the CLI wrapper
 

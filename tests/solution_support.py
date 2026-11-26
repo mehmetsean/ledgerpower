@@ -1,9 +1,10 @@
 import shutil
 from pathlib import Path
 
+from ledgerpower.solutioncheck import finder_names
+
 ROOT = Path(__file__).resolve().parent.parent
 SOURCE = ROOT / "solution" / "src"
-FINDER = shutil.ignore_patterns(".DS_Store")
 CLERK = "Roles/Ledgerpower Clerk.xml"
 APPROVER = "Roles/Ledgerpower Approver.xml"
 READER = "Roles/Ledgerpower Reader.xml"
@@ -16,7 +17,7 @@ APP = "AppModules/tzk_ledgerpower/AppModule.xml"
 
 
 def copy_solution(target: Path) -> Path:
-    shutil.copytree(SOURCE, target, ignore=FINDER)
+    shutil.copytree(SOURCE, target, ignore=finder_names)
     return target
 
 

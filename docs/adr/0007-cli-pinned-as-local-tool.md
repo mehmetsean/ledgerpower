@@ -2,7 +2,7 @@
 
 Status: accepted.
 
-Context: the Power Platform CLI installs as a .NET tool (https://learn.microsoft.com/power-platform/developer/howto/install-cli-net-tool, read 2026-11-25). Its commands change between versions, and a laptop and a CI job must run the same one.
+Context: the Power Platform CLI installs as a .NET tool (https://learn.microsoft.com/power-platform/developer/howto/install-cli-net-tool, read 2026-11-25). Its commands change between versions, and a local machine and a CI job must run the same one.
 
 Options:
 

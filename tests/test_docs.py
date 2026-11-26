@@ -23,6 +23,9 @@ DOCS = [
     ROOT / "docs" / "benchmark.md",
     ROOT / "THIRD_PARTY_NOTICES.md",
     ROOT / "DATA.md",
+    ROOT / "docs" / "design.md",
+    ROOT / "docs" / "proof.md",
+    ROOT / "docs" / "setup.md",
     ROOT / "src" / "ledgerpower" / "schemas" / "README.md",
     *sorted((ROOT / "docs" / "adr").glob("*.md")),
 ]
@@ -36,6 +39,7 @@ PATH_PREFIXES = (
     "demo/",
     "benchmarks/",
     "connector/",
+    "scripts/",
     "formulas/",
     "powerfx/",
     ".config/",
@@ -125,8 +129,11 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
         "node-types",
         "node-test",
         "node-build",
+        "demo-check",
+        "node-bench",
         "pack",
         "bench",
+        "readme",
     ]
     assert set(steps) <= make_targets()
 
@@ -158,6 +165,9 @@ def test_check_target_runs_every_ci_step() -> None:
         "fx",
         "pack",
         "bench",
+        "demo-check",
+        "node-bench",
+        "readme",
     }
     assert wanted == set(line.group(1).split())
 
@@ -177,7 +187,7 @@ def test_readme_ci_list_equals_the_workflow_steps() -> None:
 
 def test_spec_ci_list_equals_the_workflow_steps() -> None:
     spec = read(ROOT / "docs" / "spec.md")
-    line = re.search(r"Built today: (.*?)\. Planned:", spec)
+    line = re.search(r"Built today: (.*?)\. No job", spec)
     assert line is not None
     named = re.findall(r"`(?:make )?([a-z-]+)`", line.group(1))
     assert named
@@ -290,11 +300,13 @@ def test_readme_names_every_checked_folder() -> None:
         r"(?m)^\t\$\(VENV\)/bin/mypy --strict (.*)$", read(ROOT / "Makefile")
     )
     assert types is not None
-    assert types.group(1).split() == ["src", "tests", "tools", "benchmarks"]
-    assert "`mypy --strict` on `src`, `tests`, `tools` and `benchmarks`" in readme
-    assert "for `src/ledgerpower`, `tools` and `benchmarks`)" in readme
+    folders = ["src", "tests", "tools", "benchmarks", "scripts"]
+    assert types.group(1).split() == folders
+    named = "`src`, `tests`, `tools`, `benchmarks` and `scripts`"
+    assert f"`mypy --strict` on {named}" in readme
+    assert "for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`)" in readme
     options = read(ROOT / "pyproject.toml")
-    assert "--cov=ledgerpower --cov=tools --cov=benchmarks " in options
+    assert "--cov=ledgerpower --cov=tools --cov=benchmarks --cov=scripts " in options
 
 
 def test_spec_says_which_steps_are_not_make_targets() -> None:
