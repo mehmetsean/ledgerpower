@@ -41,6 +41,7 @@ jobs:
       - run: make connector
       - run: make flow
       - run: make settings
+      - run: make version
       - run: make fx
       - run: make node-lint
       - run: make node-types

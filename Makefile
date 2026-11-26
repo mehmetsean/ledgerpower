@@ -13,7 +13,7 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 NODE_DIR := component
 FX_DIR := powerfx/LedgerPower.Fx.Tests
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings fx pack demo node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack demo node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
@@ -66,6 +66,12 @@ flow:
 settings:
 	$(VENV)/bin/python -m ledgerpower.settings solution/deployment-settings.json solution/src
 
+stamp:
+	$(VENV)/bin/python tools/stamp_version.py --write
+
+version:
+	$(VENV)/bin/python tools/stamp_version.py --check
+
 fx:
 	dotnet restore $(FX_DIR) --locked-mode --disable-build-servers
 	dotnet format $(FX_DIR) --verify-no-changes --no-restore
@@ -92,4 +98,4 @@ node-build: node-telemetry
 	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
 	@echo bundle check ok
 
-check: lint types dashes test solution connector flow settings fx node-lint node-types node-test node-build pack
+check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build pack

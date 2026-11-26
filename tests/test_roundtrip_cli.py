@@ -87,7 +87,7 @@ def test_round_trip_sees_a_changed_source_file(tmp_path: Path) -> None:
     path = changed / "Other" / "Solution.xml"
     path.write_text(
         path.read_text(encoding="utf-8-sig").replace(
-            "<Version>1.0</Version>", "<Version>2.0</Version>"
+            "<Version>0.1.0.0</Version>", "<Version>2.0</Version>"
         ),
         encoding="utf-8",
     )

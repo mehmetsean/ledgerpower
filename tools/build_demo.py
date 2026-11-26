@@ -8,6 +8,7 @@ from datetime import date
 from pathlib import Path
 
 from ledgerpower.aging import Bucket, build_buckets
+from ledgerpower.notice import NOTICE
 from ledgerpower.pac import clean
 from ledgerpower.synthmap import SynthError, parse_cents, parse_date, read_rows
 
@@ -18,11 +19,6 @@ SYNTH_MONTHS = 12
 SYNTH_SIZE = "small"
 DEFAULT_OUT = ROOT / "demo" / "index.html"
 AS_OF = (date(2025, 3, 31), date(2025, 6, 30), date(2025, 9, 30), date(2025, 12, 31))
-NOTICE = (
-    "All rights reserved. You may view the code and run it to evaluate it. "
-    "Commercial use needs a paid license from Mehmet Tuzunkan: "
-    "https://www.linkedin.com/in/mstuzunkan"
-)
 DISCLAIMER = (
     "Decision support only. Not legal, tax, accounting or assurance advice. "
     "No guarantee of compliance. The approval example is an illustration on "

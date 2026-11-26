@@ -117,6 +117,7 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
         "connector",
         "flow",
         "settings",
+        "version",
         "fx",
         "node-lint",
         "node-types",
@@ -150,6 +151,7 @@ def test_check_target_runs_every_ci_step() -> None:
         "connector",
         "flow",
         "settings",
+        "version",
         "fx",
         "pack",
     }
