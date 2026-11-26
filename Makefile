@@ -12,7 +12,7 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 
 NODE_DIR := component
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector pack demo node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow pack demo node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
@@ -59,6 +59,9 @@ solution:
 connector:
 	$(VENV)/bin/python -m ledgerpower.connectorcheck connector/apiDefinition.swagger.json connector/apiProperties.json
 
+flow:
+	$(VENV)/bin/python -m ledgerpower.flowcheck solution/src
+
 demo:
 	$(VENV)/bin/python tools/build_demo.py
 
@@ -80,4 +83,4 @@ node-build: node-telemetry
 	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
 	@echo bundle check ok
 
-check: lint types dashes test solution connector node-lint node-types node-test node-build pack
+check: lint types dashes test solution connector flow node-lint node-types node-test node-build pack

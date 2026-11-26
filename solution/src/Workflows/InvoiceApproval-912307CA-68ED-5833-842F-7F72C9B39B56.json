@@ -1,0 +1,222 @@
+{
+  "properties": {
+    "connectionReferences": {
+      "shared_commondataserviceforapps": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "tzk_ledgerpower_dataverse"
+        },
+        "api": {
+          "name": "shared_commondataserviceforapps"
+        }
+      },
+      "shared_approvals": {
+        "runtimeSource": "embedded",
+        "connection": {
+          "connectionReferenceLogicalName": "tzk_ledgerpower_approvals"
+        },
+        "api": {
+          "name": "shared_approvals"
+        }
+      }
+    },
+    "definition": {
+      "$schema": "https://schema.management.azure.com/providers/Microsoft.Logic/schemas/2016-06-01/workflowdefinition.json#",
+      "contentVersion": "1.0.0.0",
+      "parameters": {
+        "$connections": {
+          "defaultValue": {},
+          "type": "Object"
+        },
+        "$authentication": {
+          "defaultValue": {},
+          "type": "SecureObject"
+        },
+        "Approval threshold in cents (tzk_approvalthresholdcents)": {
+          "defaultValue": 100000,
+          "type": "Float",
+          "metadata": {
+            "schemaName": "tzk_approvalthresholdcents"
+          }
+        },
+        "Approver email (tzk_approveremail)": {
+          "defaultValue": "",
+          "type": "String",
+          "metadata": {
+            "schemaName": "tzk_approveremail"
+          }
+        }
+      },
+      "triggers": {
+        "When_an_invoice_is_created": {
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "SubscribeWebhookTrigger",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "subscriptionRequest/message": 1,
+              "subscriptionRequest/entityname": "tzk_invoice",
+              "subscriptionRequest/scope": 4
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "conditions": [
+            {
+              "expression": "@greaterOrEquals(triggerOutputs()?['body/tzk_amountcents'], parameters('Approval threshold in cents (tzk_approvalthresholdcents)'))"
+            }
+          ]
+        }
+      },
+      "actions": {
+        "Mark_pending": {
+          "runAfter": {},
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "UpdateRecord",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "tzk_invoices",
+              "recordId": "@triggerOutputs()?['body/tzk_invoiceid']",
+              "item/tzk_status": 512900001
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Wait_for_approval": {
+          "runAfter": {
+            "Mark_pending": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnectionWebhook",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_approvals",
+              "operationId": "StartAndWaitForAnApproval",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_approvals"
+            },
+            "parameters": {
+              "approvalType": "Basic",
+              "WebhookApprovalCreationInput/title": "@concat('Approve invoice ', triggerOutputs()?['body/tzk_name'])",
+              "WebhookApprovalCreationInput/assignedTo": "@parameters('Approver email (tzk_approveremail)')",
+              "WebhookApprovalCreationInput/details": "@concat('Entered by ', triggerOutputs()?['body/tzk_enteredby'], '. The person who entered an invoice may not approve it.')"
+            },
+            "authentication": "@parameters('$authentication')"
+          },
+          "limit": {
+            "timeout": "P7D"
+          }
+        },
+        "Decision": {
+          "runAfter": {
+            "Wait_for_approval": [
+              "Succeeded",
+              "TimedOut"
+            ]
+          },
+          "type": "Compose",
+          "inputs": "@if(equals(actions('Wait_for_approval')?['status'], 'TimedOut'), 512900002, if(or(equals(coalesce(outputs('Wait_for_approval')?['body/responses']?[0]?['responder']?['email'], ''), ''), equals(coalesce(triggerOutputs()?['body/tzk_enteredby'], ''), ''), equals(toLower(coalesce(outputs('Wait_for_approval')?['body/responses']?[0]?['responder']?['email'], '')), toLower(coalesce(triggerOutputs()?['body/tzk_enteredby'], '')))), 512900003, if(equals(outputs('Wait_for_approval')?['body/outcome'], 'Approve'), 512900000, if(equals(outputs('Wait_for_approval')?['body/outcome'], 'Reject'), 512900001, 512900003))))"
+        },
+        "Update_invoice_status": {
+          "runAfter": {
+            "Decision": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "UpdateRecord",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "tzk_invoices",
+              "recordId": "@triggerOutputs()?['body/tzk_invoiceid']",
+              "item/tzk_status": "@if(equals(outputs('Decision'), 512900000), 512900002, if(equals(outputs('Decision'), 512900001), 512900003, 512900000))"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Record_decision": {
+          "runAfter": {
+            "Update_invoice_status": [
+              "Succeeded"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "CreateRecord",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "tzk_approvals",
+              "item/tzk_name": "@triggerOutputs()?['body/tzk_name']",
+              "item/tzk_invoice@odata.bind": "@concat('/tzk_invoices(', triggerOutputs()?['body/tzk_invoiceid'], ')')",
+              "item/tzk_decision": "@outputs('Decision')",
+              "item/tzk_approver": "@coalesce(outputs('Wait_for_approval')?['body/responses']?[0]?['responder']?['email'], '')",
+              "item/tzk_decidedon": "@outputs('Wait_for_approval')?['body/responses']?[0]?['responseDate']"
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Reopen_invoice": {
+          "runAfter": {
+            "Record_decision": [
+              "Failed",
+              "Skipped",
+              "TimedOut"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "UpdateRecord",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "tzk_invoices",
+              "recordId": "@triggerOutputs()?['body/tzk_invoiceid']",
+              "item/tzk_status": 512900000
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        },
+        "Record_failure": {
+          "runAfter": {
+            "Reopen_invoice": [
+              "Succeeded",
+              "Failed",
+              "TimedOut"
+            ]
+          },
+          "type": "OpenApiConnection",
+          "inputs": {
+            "host": {
+              "connectionName": "shared_commondataserviceforapps",
+              "operationId": "CreateRecord",
+              "apiId": "/providers/Microsoft.PowerApps/apis/shared_commondataserviceforapps"
+            },
+            "parameters": {
+              "entityName": "tzk_approvals",
+              "item/tzk_name": "@triggerOutputs()?['body/tzk_name']",
+              "item/tzk_invoice@odata.bind": "@concat('/tzk_invoices(', triggerOutputs()?['body/tzk_invoiceid'], ')')",
+              "item/tzk_decision": 512900003
+            },
+            "authentication": "@parameters('$authentication')"
+          }
+        }
+      }
+    }
+  },
+  "schemaVersion": "1.0.0.0"
+}

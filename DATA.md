@@ -1,6 +1,6 @@
 # Data
 
-All data in this repo is synthetic. No data file from synthbiz is stored in the repo: the tests, the seed tool and the demo build generate it at run time. The demo page `demo/index.html` holds totals computed from that data, and carries the same all rights reserved notice as the code.
+All business data in this repo is synthetic. No data file from synthbiz is stored in the repo: the tests, the seed tool and the demo build generate it at run time. The demo page `demo/index.html` holds totals computed from that data, and carries the same all rights reserved notice as the code.
 
 Used: synthbiz (https://github.com/mehmetsean/synthbiz, tag v0.3.0, commit 5ce1ee1e0b555e52c168f271303bb99308a3eaa7), installed with `make setup`. The synthbiz LICENSE file at that commit reads: Copyright (c) 2026 Mehmet Tuzunkan. All rights reserved. Check: `gh api "repos/mehmetsean/synthbiz/contents/LICENSE?ref=5ce1ee1e0b555e52c168f271303bb99308a3eaa7" --jq .content | base64 -d | head -1`
 
@@ -23,6 +23,8 @@ Approvals: synthbiz has no table of approval decisions. `tools/seed_approvals.py
 Labels at the pinned commit: the anomaly type `missing_approval` is only written for rows of `journal_lines`, not for `ap_invoices`. Check: `gh api "repos/mehmetsean/synthbiz/contents/src/synthbiz/anomalies.py?ref=5ce1ee1e0b555e52c168f271303bb99308a3eaa7" --jq .content | base64 -d | grep -n 'missing_approval\|b.label("journal_lines"'` prints the type at line 177 and the label call for journal lines at line 192. `tests/test_seed_approvals.py` checks it on generated data. So at this commit no invoice row is marked, and every invoice row with an approver is `Approved`; the `Missing` path is tested on hand-made rows only.
 
 No real ledger, bank or company data is used or stored.
+
+One third-party data file is stored in the repo: the workflow definition schema `src/ledgerpower/schemas/workflowdefinition-2016-06-01.json` (MIT License, Copyright (c) 2026 Microsoft Corporation, not covered by the license of this repo). Its source commit, SHA256 and check command are in `src/ledgerpower/schemas/README.md`; see also [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 The pin is a commit hash in a git URL. `uv pip install` does not check a content hash for it, so the pin relies on git's own commit id and on the tag check above.
 

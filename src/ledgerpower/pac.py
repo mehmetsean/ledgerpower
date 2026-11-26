@@ -12,7 +12,7 @@ class PacError(Exception):
 
 
 def clean(text: str, limit: int = OUTPUT_CUT) -> str:
-    escaped = text.encode("unicode_escape").decode("ascii")
+    escaped = text[:limit].encode("unicode_escape").decode("ascii")
     return escaped[:limit]
 
 

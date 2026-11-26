@@ -2,6 +2,17 @@ import ast
 import re
 from pathlib import Path
 
+from ledgerpower.flowschema import MAX_ENTRIES, MAX_ERRORS, MAX_VALUES
+from ledgerpower.flowsim import (
+    MAX_ACTIONS,
+    MAX_DEPTH,
+    MAX_DIGITS,
+    MAX_EXPRESSION,
+    MAX_RUN_TEXT,
+    MAX_TEXT,
+)
+from ledgerpower.solutioncheck import MAX_BYTES
+
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = [
     ROOT / "README.md",
@@ -11,6 +22,7 @@ DOCS = [
     ROOT / "docs" / "spec.md",
     ROOT / "THIRD_PARTY_NOTICES.md",
     ROOT / "DATA.md",
+    ROOT / "src" / "ledgerpower" / "schemas" / "README.md",
     *sorted((ROOT / "docs" / "adr").glob("*.md")),
 ]
 PATH_PREFIXES = (
@@ -101,6 +113,7 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
         "test",
         "solution",
         "connector",
+        "flow",
         "node-lint",
         "node-types",
         "node-test",
@@ -126,7 +139,7 @@ def test_check_target_runs_every_ci_step() -> None:
     line = re.search(r"(?m)^check:(.*)$", text)
     assert line is not None
     wanted = {"lint", "types", "dashes", "test", "node-lint", "node-types"}
-    wanted |= {"node-test", "node-build", "solution", "connector", "pack"}
+    wanted |= {"node-test", "node-build", "solution", "connector", "flow", "pack"}
     assert wanted == set(line.group(1).split())
 
 
@@ -150,6 +163,50 @@ def test_spec_ci_list_equals_the_workflow_steps() -> None:
     named = re.findall(r"`(?:make )?([a-z-]+)`", line.group(1))
     assert named
     assert sorted(named) == sorted(workflow_steps())
+
+
+def test_flow_limits_in_the_docs_are_the_code_constants() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    adr = read(ROOT / "docs" / "adr" / "0004-flow-checker-and-model.md")
+    for phrase in (
+        f"read up to {MAX_BYTES} bytes, and must be a UTF-8 JSON object",
+        f"There are 1 to {MAX_ACTIONS} actions",
+        f"Inputs nest at most {MAX_DEPTH} deep",
+        f"at most {MAX_EXPRESSION} characters, calls at most {MAX_DEPTH} deep, "
+        f"numbers of at most {MAX_DIGITS} digits",
+        f"-> list[str]`, at most {MAX_ERRORS} entries",
+        f"with at most {MAX_ACTIONS} actions",
+        f"The schema findings are the first {MAX_ERRORS} of all errors",
+        f"more than {MAX_ENTRIES} entries in one of its top level",
+        f"more than {MAX_VALUES} values in all",
+    ):
+        assert phrase in spec, phrase
+    assert f"A `concat` or `toLower` result has at most {MAX_TEXT} characters" in adr
+    assert f"are text have at most {MAX_RUN_TEXT} characters in total" in adr
+    variable = (
+        ROOT
+        / "solution/src/environmentvariabledefinitions/tzk_approvalthresholdcents"
+        / "environmentvariabledefinition.xml"
+    )
+    assert "<defaultvalue>100000</defaultvalue>" in read(variable)
+    assert "(default 100000 cents, an example number)" in adr
+
+
+def test_spec_names_the_flow_rules() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"The rule names are (.*?)\. These are", spec)
+    assert line is not None
+    named = set(re.findall(r"`([a-z-]+)`", line.group(1)))
+    tree = ast.parse(read(ROOT / "src" / "ledgerpower" / "flowcheck.py"))
+    used = {
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and re.fullmatch(r"flow-[a-z-]+", node.value)
+    }
+    assert len(used) == 15
+    assert named == used
 
 
 def test_spec_names_the_connector_rules() -> None:

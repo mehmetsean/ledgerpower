@@ -11,4 +11,4 @@ Options:
 
 Decision: use the XML layout from `pac solution init`. The spike on CLI 2.16.1 found that `pac solution unpack help` lists no source format option (see [local-limits.md](../local-limits.md)), so the YAML layout was not tried further.
 
-Consequence: a cloud flow is planned to live in the XML layout as a workflow JSON file with an entry in `Customizations.xml`. Whether the service accepts a hand-written layout is not known until an import is tried.
+Consequence: the cloud flow is in the XML layout as a workflow JSON file with a `.data.xml` file beside it and a root component in `Solution.xml` ([ADR 4](0004-flow-checker-and-model.md)). Whether the service accepts a hand-written layout is not known until an import is tried.

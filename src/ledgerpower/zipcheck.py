@@ -1,6 +1,8 @@
+import lzma
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -15,6 +17,21 @@ ENTRY_MESSAGES = {
     "parse": "is not well formed XML",
 }
 SOURCE_MESSAGES = {"encoding": "is not UTF-8 text", "doctype": "has a document type"}
+ZIP_ERRORS = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    OSError,
+    RuntimeError,
+    EOFError,
+    ValueError,
+)
+EXACT_FOLDERS = (
+    "appmodules/",
+    "appmodulesitemaps/",
+    "environmentvariabledefinitions/",
+    "workflows/",
+)
 
 
 class ZipCheckError(Exception):
@@ -30,7 +47,7 @@ def read_entry(archive: zipfile.ZipFile, name: str) -> bytes:
         raise ZipCheckError(f"entry {name} is larger than {MAX_ENTRY_BYTES} bytes")
     try:
         data = archive.read(info)
-    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError):
+    except ZIP_ERRORS:
         raise ZipCheckError(f"entry {name} cannot be read") from None
     return data
 
@@ -78,6 +95,91 @@ def source_site_maps(source: Path) -> list[str]:
     return sorted(p.parent.name for p in folder.glob("*/AppModuleSiteMap.xml"))
 
 
+def source_flows(source: Path) -> list[tuple[str, str]]:
+    found = []
+    for path in (source / "Workflows").glob("*.json.data.xml"):
+        root = parse_source(path, "a flow data file in the source")
+        name = "/Workflows/" + path.name.removesuffix(".data.xml")
+        found.append((name, root.get("WorkflowId", "")))
+    return sorted(found)
+
+
+def source_variables(source: Path) -> list[str]:
+    folder = source / "environmentvariabledefinitions"
+    return sorted(
+        p.parent.name for p in folder.glob("*/environmentvariabledefinition.xml")
+    )
+
+
+def reference_names(root: ET.Element) -> list[str]:
+    items = root.findall("connectionreferences/connectionreference")
+    return sorted(i.get("connectionreferencelogicalname", "") for i in items)
+
+
+def source_references(source: Path) -> list[str]:
+    path = source / "Other" / "Customizations.xml"
+    return reference_names(parse_source(path, "the customizations file in the source"))
+
+
+def check_flow_parts(
+    archive: zipfile.ZipFile,
+    source: Path,
+    custom: ET.Element,
+    roots: list[ET.Element],
+) -> list[str]:
+    problems: list[str] = []
+    flows = source_flows(source)
+    listed = [
+        w.findtext("JsonFileName", "") for w in custom.findall("Workflows/Workflow")
+    ]
+    if sorted(listed) != [name for name, _ in flows]:
+        problems.append("the flows in the zip differ from the source")
+    for name, _ in flows:
+        entry = name.removeprefix("/")
+        try:
+            wanted = read_bytes(source / entry)
+        except ReadError:
+            raise ZipCheckError("a flow file in the source cannot be read") from None
+        if entry not in archive.namelist():
+            problems.append(f"entry {clean(entry, 120)} is missing")
+        elif read_entry(archive, entry) != wanted:
+            problems.append(f"entry {clean(entry, 120)} differs from the source")
+    found = sorted(r.get("id", "") for r in roots if r.get("type") == "29")
+    if found != sorted(flow_id for _, flow_id in flows):
+        problems.append("the flows are not the root components of the zip")
+    variables = source_variables(source)
+    for variable in variables:
+        entry = (
+            f"environmentvariabledefinitions/{variable}/"
+            "environmentvariabledefinition.xml"
+        )
+        problems += root_name(archive, entry, "environmentvariabledefinition")
+    found = sorted(r.get("schemaName", "") for r in roots if r.get("type") == "380")
+    if found != variables:
+        problems.append("the variables are not the root components of the zip")
+    if reference_names(custom) != source_references(source):
+        problems.append("the connection references in the zip differ from the source")
+    return problems
+
+
+def extra_entries(archive: zipfile.ZipFile, source: Path) -> list[str]:
+    wanted = {name.removeprefix("/") for name, _ in source_flows(source)}
+    wanted |= {f"AppModules/{n}/AppModule.xml" for n, _ in source_apps(source)}
+    wanted |= {
+        f"AppModuleSiteMaps/{n}/AppModuleSiteMap.xml" for n in source_site_maps(source)
+    }
+    wanted |= {
+        f"environmentvariabledefinitions/{n}/environmentvariabledefinition.xml"
+        for n in source_variables(source)
+    }
+    problems = []
+    for name in sorted(archive.namelist()):
+        plain = name.replace("\\", "/").lstrip("/").casefold()
+        if plain.startswith(EXACT_FOLDERS) and name not in wanted:
+            problems.append(f"entry {clean(name, 120)} is not in the source")
+    return problems
+
+
 def control_name(manifest: Path, prefix: str) -> str:
     node = parse_source(manifest, "the component manifest").find("control")
     if node is None:
@@ -86,17 +188,18 @@ def control_name(manifest: Path, prefix: str) -> str:
 
 
 def root_name(archive: zipfile.ZipFile, entry: str, tag: str) -> list[str]:
+    shown = clean(entry, 120)
     if entry not in archive.namelist():
-        return [f"entry {entry} is missing"]
+        return [f"entry {shown} is missing"]
     if read_xml(archive, entry).tag != tag:
-        return [f"entry {entry} has no {tag} root"]
+        return [f"entry {shown} has no {tag} root"]
     return []
 
 
 def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
     try:
         archive = zipfile.ZipFile(archive_path)
-    except (zipfile.BadZipFile, OSError):
+    except ZIP_ERRORS:
         return ["the file is not a readable zip"]
     problems: list[str] = []
     with archive:
@@ -148,6 +251,8 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
                 )
             for name in ("ControlManifest.xml", "bundle.js"):
                 read_entry(archive, f"Controls/{control}/{name}")
+            problems += check_flow_parts(archive, source, custom, roots)
+            problems += extra_entries(archive, source)
         except ZipCheckError as error:
             problems.append(clean(str(error), 120))
     return problems

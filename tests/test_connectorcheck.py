@@ -71,6 +71,28 @@ def test_shipped_files_give_zero_findings() -> None:
     assert check_connector(DEFINITION, PROPERTIES) == []
 
 
+def test_a_number_too_large_for_a_float_gives_no_finding(tmp_path: Path) -> None:
+    body = DEFINITION.read_bytes().replace(b"{", b'{"x-big": 1e999,', 1)
+    assert run(tmp_path, definition=body) == []
+
+
+@pytest.mark.parametrize(
+    ("extra", "rule"),
+    [({}, "x-ms-summary"), ({"x-ms-summary": "S"}, "reference")],
+)
+def test_a_property_that_is_a_reference_never_passes(
+    tmp_path: Path, extra: dict[str, str], rule: str
+) -> None:
+    def change(doc: Any) -> None:
+        name = next(iter(doc["definitions"]))
+        item = {"$ref": f"#/definitions/{name}", **extra}
+        schema = {"type": "object", "properties": {"p": item}}
+        doc["definitions"]["Holder"] = schema
+
+    found = run(tmp_path, definition=changed(DEFINITION, change))
+    assert [item.rule for item in found] == [rule]
+
+
 def test_shipped_definition_has_something_to_check() -> None:
     doc = load(DEFINITION)
     assert len(doc["paths"]) == 4

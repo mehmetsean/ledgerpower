@@ -40,8 +40,13 @@ def test_pack_writes_the_expected_zip_entries(tmp_path: Path) -> None:
     assert names == [
         "AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml",
         "AppModules/tzk_ledgerpower/AppModule.xml",
+        "Workflows/InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json",
         "[Content_Types].xml",
         "customizations.xml",
+        "environmentvariabledefinitions/tzk_approvalthresholdcents/"
+        "environmentvariabledefinition.xml",
+        "environmentvariabledefinitions/tzk_approveremail/"
+        "environmentvariabledefinition.xml",
         "solution.xml",
     ]
 
@@ -67,6 +72,12 @@ def test_unpack_writes_every_source_file(tmp_path: Path) -> None:
         "Roles/Ledgerpower Approver.xml",
         "Roles/Ledgerpower Clerk.xml",
         "Roles/Ledgerpower Reader.xml",
+        "Workflows/InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json",
+        "Workflows/InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json.data.xml",
+        "environmentvariabledefinitions/tzk_approvalthresholdcents/"
+        "environmentvariabledefinition.xml",
+        "environmentvariabledefinitions/tzk_approveremail/"
+        "environmentvariabledefinition.xml",
     ]
 
 
