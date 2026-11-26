@@ -1,6 +1,6 @@
 # ledgerpower spec (v0.1)
 
-Status: v0.1 is in progress. Built: the repository scaffold, the approval cloud flow file with two environment variable definitions and two connection references, a check of the flow against a workflow definition schema, the flow file checker, a function in the checker (`to_mermaid`) that writes the flow as Mermaid diagram text, a model that simulates the part of the flow language the flow uses, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, docs/local-limits.md, the `AgingBuckets` code component, the Dataverse tables, relationships and roles with the script that writes them, a minimal model-driven app with an invoice view that binds the component, the solution file checker, the packed zip check, the seeded approvals tool, a Python version of the age buckets, the read-only API with a loopback server, the Swagger 2.0 file and connector properties file, the connector file checker, four Power Fx formula files with a .NET test project that runs them on the open-source interpreter, a case file for ages and bucket labels shared by the tests of the formulas, the component code and the Python code, the deployment settings file and its checker, one version stamped into the solution, the component and the Python package, and a first demo page that uses a Python port of the bucket logic, not the mounted component bundle. No connector was created and no flow ran in any environment. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
+Status: v0.1 is in progress. Built: the repository scaffold, the approval cloud flow file with two environment variable definitions and two connection references, a check of the flow against a workflow definition schema, the flow file checker, a function in the checker (`to_mermaid`) that writes the flow as Mermaid diagram text, a model that simulates the part of the flow language the flow uses, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, docs/local-limits.md, the `AgingBuckets` code component, the Dataverse tables, relationships and roles with the script that writes them, a minimal model-driven app with an invoice view that binds the component, the solution file checker, the packed zip check, the seeded approvals tool, a Python version of the age buckets, the read-only API with a loopback server, the Swagger 2.0 file and connector properties file, the connector file checker, four Power Fx formula files with a .NET test project that runs them on the open-source interpreter, a case file for ages and bucket labels shared by the tests of the formulas, the component code and the Python code, the deployment settings file and its checker, one version stamped into the solution, the component and the Python package, the planted defect benchmark, and a first demo page that uses a Python port of the bucket logic, not the mounted component bundle. No connector was created and no flow ran in any environment. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
 
 ## Problem
 
@@ -34,7 +34,7 @@ Vendor invoices at or above a threshold need a second person to approve them bef
 4. A custom connector: a Swagger 2.0 definition and a properties file for a small read-only API over the synthetic data. Built: the two files in `connector/` and the API in `src/ledgerpower/api/` with tests. No connector was created from them.
 5. A Power Automate cloud flow definition: when an invoice row is created at or above the threshold, start an approval, write the decision to `tzk_approval`, update the invoice status, and take a failure path when a step fails. Built: the flow file in `solution/src/Workflows/`, which was never imported or run (ADR 4).
 6. Power Fx formulas kept as text with test cases, run by the open-source interpreter. Built: the four files in `formulas/` and the test project in `powerfx/` (ADR 5). They never ran in an app.
-7. Release files: environment variable definitions, connection references, a deployment settings file, version stamping, and CI that packs the solution and keeps the zip as a build artifact. Built: the two variable definitions and two connection references that the flow needs, the settings file, version stamping and the packing step in CI. The rest is planned.
+7. Release files: environment variable definitions, connection references, a deployment settings file, version stamping, and CI that packs the solution and keeps the zip as a build artifact. Built: the two variable definitions and two connection references that the flow needs, the settings file, version stamping and the packing step in CI. The upload of the zip in CI is planned.
 8. A proof script and a click list that the repo owner can run once on an environment the owner controls, and a README that keeps the three labels apart.
 
 ## v0.2 (planned, not built)
@@ -143,7 +143,8 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 - `flowsim.py` (built): `def evaluate(expression: str, scope: Mapping[str, object]) -> object`; `def run(definition: Mapping[str, object], trigger_body: Mapping[str, object], action_results: Mapping[str, ActionResult]) -> RunTrace`. Both raise `FlowError` for input they do not accept; an expression that fails inside an action makes that step Failed.
 - `settings.py` (built): `def build_settings(solution_root: Path) -> dict[str, object]`, which raises `SettingsError` for a solution folder it cannot read; `def check_settings(settings: Mapping[str, object], solution_root: Path) -> list[Finding]`; `def check_settings_file(path: Path, solution_root: Path) -> list[Finding]`. Here `solution_root` is the `solution/src` folder.
 - `files.py` (built): `def replace_file(path: Path, data: bytes) -> None`, which replaces an existing regular file in one step. `notice.py` (built) holds the license notice.
-- `mutate.py`: `def plant(root: Path, seed: int) -> list[Planted]` (copies the solution to a temp folder and plants one labeled defect per copy).
+- `mutate.py` (built): `def plant(root: Path, seed: int) -> list[Planted]`, which copies `solution/src`, the settings file and `connector/` of a repo root to a temp folder once for each defect and changes one file in each copy. It raises `MutateError` and removes its folder when it cannot.
+- `benchmarks/planted.py` (built, not part of the package): runs the baseline and the validators on those copies and writes or checks the numbers in docs/benchmark.md.
 - `proof/` (kept apart, never imported by tests except in dry run): `run.py` with `def main(argv: Sequence[str]) -> int`.
 
 .NET (built, `powerfx/LedgerPower.Fx.Tests/`, nullable on): one xunit project that loads `formulas/*.fx.yaml` (`name`, `result`, `inputs`, `formula` and `cases`, each case with `name`, `inputs` and `expected`) and evaluates each case with `Microsoft.PowerFx.Interpreter` 1.8.1. Its target framework is `net11.0`.
@@ -197,9 +198,9 @@ Built: `buildBuckets` is one pass, O(n) time, O(1) extra memory for five buckets
 
 Built: the cycle and reachable rules are one topological sort and one pass, O(actions plus links). The set of earlier actions of each action, used by the expression rule, is built by set unions, O(actions times links) in the worst case, with at most 200 actions. The approval rule looks at every action once for each approval action, and a table is found by a linear search. The other flow rules pass over the file a fixed number of times, apart from the schema check, whose cost is that of the library and was not analyzed. The expression reader is one pass over the text. A simulated run loads the file (the sort and the same sets) and then reads the links and inputs of each action once.
 
-Planned: the mutation run is O(m times the validator) for m planted copies.
+Built: the mutation run is O(m times (one pack plus the validators)) for m planted copies.
 
-## Tests (built: the round trip, component, checker, zip, tools, demo, API, contract, connector checker, flow schema, flow checker, flow model, settings checker and Power Fx tests; the rest is planned)
+## Tests (built: the round trip, component, checker, zip, tools, demo, API, contract, connector checker, flow schema, flow checker, flow model, settings checker, version stamp, planted defect and Power Fx tests; the rest is planned)
 
 At most 2 parallel workers: `vitest --maxWorkers 2`, `pytest -n 2` and `dotnet test -m:2` with `maxParallelThreads` 2. Coverage target 90 percent of lines for the TypeScript and Python code.
 
@@ -214,14 +215,14 @@ At most 2 parallel workers: `vitest --maxWorkers 2`, `pytest -n 2` and `dotnet t
 - Regression: golden bucket totals for seed 42, with hand-derived totals for a five invoice fixture beside them.
 - Proof script: `--dry-run` prints every command and touches nothing; the test compares the printed list with a stored one.
 
-## Benchmark (planned, not built)
+## Benchmark (benchmark 1 built, benchmark 2 planned, not built)
 
 Two measured numbers make sense here, and both are stated with their limits.
 
-1. Planted defects (`benchmarks/planted.py`): the mutator is planned to plant one labeled defect per copy of the solution (a dangling `runAfter`, a missing connection reference, an unknown column, a role with too much privilege, a missing `x-ms-summary`, and so on). Baseline: "well-formed XML and JSON plus a successful pack". Candidate: the validators. Reported: defects found out of defects planted for each, and findings on the clean solution (must be zero). This shows what the checkers add over a plain pack. It does not show what an import would catch.
-2. `buildBuckets` against a filter per bucket on 1 thousand, 10 thousand and 100 thousand synthetic rows, median of 5 runs, plus the production bundle size in bytes.
+1. Planted defects (built, `make bench`): one labeled defect per copy of the solution (a dangling `runAfter`, a missing connection reference, an unknown column, a role with too much privilege, a missing `x-ms-summary`, and so on). Most defects were chosen by us to match a rule, so the result is rule coverage. A few follow the cause given on a troubleshooting page for a solution import error, which the rules were not written for. Baseline: well formed XML and JSON plus a successful pack with the pinned CLI. Candidate: the validators. Reported: defects found out of defects planted for each, and findings on the clean solution (must be zero). It does not show what an import would catch. Results in docs/benchmark.md.
+2. Planned: `buildBuckets` against a filter per bucket on 1 thousand, 10 thousand and 100 thousand synthetic rows, median of 5 runs, plus the production bundle size in bytes.
 
-No speed claim is made about the service. docs/benchmark.md is planned to print the machine line and the exact commands. `scripts/reproduce_readme.py --check` is planned to recompute every number in the README.
+No speed claim is made about the service. docs/benchmark.md prints the machine line and the exact commands. The sentence in the README with the benchmark 1 numbers is recomputed by `make bench`. `scripts/reproduce_readme.py --check` is planned to recompute every number in the README.
 
 ## Demo
 
@@ -229,7 +230,7 @@ A first page is built: `make demo` writes `demo/index.html`, open invoices by ag
 
 ## CI
 
-One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `solution` (writes the table and role files in check mode and runs the checker), `connector` (checks the two connector files), `flow` (checks the flow file), `settings` (checks the deployment settings file), `version` (checks that the stamped versions equal `VERSION`), `fx` (locked restore, `dotnet format` check and `dotnet test` of the formula tests), `node-lint`, `node-types`, `node-test`, `node-build` and `pack` (`dotnet build` of the solution project with the component, then a check of the zip), plus `node-version` as a first step. Planned: uploading the zip as an artifact, and `readme`. No job holds a Power Platform credential.
+One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `solution` (writes the table and role files in check mode and runs the checker), `connector` (checks the two connector files), `flow` (checks the flow file), `settings` (checks the deployment settings file), `version` (checks that the stamped versions equal `VERSION`), `fx` (locked restore, `dotnet format` check and `dotnet test` of the formula tests), `node-lint`, `node-types`, `node-test`, `node-build` and `pack` (`dotnet build` of the solution project with the component, then a check of the zip) and `bench` (the planted defect benchmark in check mode), plus `node-version` as a first step. Planned: uploading the zip as an artifact, and `readme`. No job holds a Power Platform credential.
 
 ## ADR list (docs/adr/)
 
@@ -272,7 +273,7 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 - The connector is not created in any environment and is not tested there. Its policy, throttling and connection sharing are not tested. No tool checked the Swagger file against the Swagger 2.0 specification.
 - The API runs on one machine: one shared key, no TLS, no rate limit, data loaded once at start.
 - The CI branch that runs on `ubuntu-latest` (setup-uv, setup-dotnet and setup-node) has never run.
-- Benchmark numbers are planned to come from one laptop and are planned to say nothing about the service.
+- The planted defect numbers come from defects that we chose or picked, on one seed, and say nothing about the service (docs/benchmark.md). Numbers for benchmark 2 are planned.
 
 ## License and data
 

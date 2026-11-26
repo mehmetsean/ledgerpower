@@ -20,6 +20,7 @@ DOCS = [
     ROOT / "CHANGELOG.md",
     ROOT / "docs" / "local-limits.md",
     ROOT / "docs" / "spec.md",
+    ROOT / "docs" / "benchmark.md",
     ROOT / "THIRD_PARTY_NOTICES.md",
     ROOT / "DATA.md",
     ROOT / "src" / "ledgerpower" / "schemas" / "README.md",
@@ -33,6 +34,7 @@ PATH_PREFIXES = (
     "component/",
     "tools/",
     "demo/",
+    "benchmarks/",
     "connector/",
     "formulas/",
     "powerfx/",
@@ -124,6 +126,7 @@ def test_workflow_calls_only_make_targets_that_exist() -> None:
         "node-test",
         "node-build",
         "pack",
+        "bench",
     ]
     assert set(steps) <= make_targets()
 
@@ -154,6 +157,7 @@ def test_check_target_runs_every_ci_step() -> None:
         "version",
         "fx",
         "pack",
+        "bench",
     }
     assert wanted == set(line.group(1).split())
 

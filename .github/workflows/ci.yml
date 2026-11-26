@@ -48,6 +48,7 @@ jobs:
       - run: make node-test
       - run: make node-build
       - run: make pack
+      - run: make bench
 
   ci:
     name: ci
