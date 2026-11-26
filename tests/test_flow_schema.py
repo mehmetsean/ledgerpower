@@ -1,13 +1,17 @@
 import hashlib
 import json
+import os
 import socket
+import subprocess
+import sys
 from collections.abc import Callable
 from typing import Any, NoReturn
 
 import pytest
 
-from ledgerpower.flowschema import SCHEMAS, load_schema, schema_errors
+from ledgerpower.flowschema import MAX_VALUES, SCHEMAS, load_schema, schema_errors
 from tests.flow_support import definition
+from tests.solution_support import ROOT
 
 VENDORED = SCHEMAS / "workflowdefinition-2016-06-01.json"
 SHA256 = "9bec9b01fe411b616bfd56f287aed9d770ed4c9fc3db1fa7801f8901f1832737"
@@ -123,9 +127,66 @@ def test_schema_errors_are_escaped_cut_and_capped() -> None:
     assert all(len(error) < 120 for error in errors)
 
 
+SEEDED = """
+import json
+from ledgerpower.flowschema import schema_errors
+from tests.flow_support import definition
+doc = definition()
+doc["actions"] = {f"a{n:02}": {"type": 1} for n in range(40)}
+print(json.dumps(schema_errors(doc)))
+"""
+
+
+def test_reported_errors_do_not_depend_on_the_hash_seed() -> None:
+    outputs = set()
+    for seed in ("0", "1", "2", "3"):
+        done = subprocess.run(
+            [sys.executable, "-c", SEEDED],
+            cwd=ROOT,
+            env={**os.environ, "PYTHONHASHSEED": seed},
+            capture_output=True,
+            text=True,
+            timeout=60,
+            check=True,
+        )
+        outputs.add(done.stdout)
+    assert len(outputs) == 1
+    errors = json.loads(outputs.pop())
+    assert len(errors) == 20
+    assert errors == sorted(errors)
+    assert errors[0].startswith("actions/a00")
+
+
+def test_schema_error_path_hides_a_literal() -> None:
+    doc = definition()
+    doc["actions"] = {"secret@host.invalid": {"type": 1}}
+    errors = schema_errors(doc)
+    assert errors
+    assert all(error.startswith("actions/(hidden)") for error in errors)
+
+
 def test_deep_value_is_an_error_not_a_crash() -> None:
     value: object = 1
-    for _ in range(100_000):
+    for _ in range(MAX_VALUES - 10):
         value = [value]
-    errors = schema_errors({"actions": value})
-    assert errors
+    assert schema_errors({"actions": value}) == [
+        "(root) nests too deep for the schema check"
+    ]
+
+
+TOO_LARGE = ["(root) is too large for the schema check"]
+
+
+def test_section_entry_limit() -> None:
+    doc = definition()
+    doc["actions"] = {f"a{n}": {} for n in range(1000)}
+    errors = schema_errors(doc)
+    assert len(errors) == 20
+    assert errors != TOO_LARGE
+    doc["actions"]["one_more"] = {}
+    assert schema_errors(doc) == TOO_LARGE
+
+
+def test_value_limit() -> None:
+    assert schema_errors([0] * 99_999) == ["(root) fails type"]
+    assert schema_errors([0] * 100_000) == TOO_LARGE

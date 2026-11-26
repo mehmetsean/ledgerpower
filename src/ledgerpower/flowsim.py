@@ -37,10 +37,28 @@ TRIGGER_KEYS = {"type", "inputs", "conditions", "metadata"}
 ACTION_KEYS = {"type", "inputs", "runAfter", "limit", "metadata"}
 AFTER = ("Succeeded", "Failed", "Skipped", "TimedOut")
 RESULTS = ("Succeeded", "Failed", "TimedOut")
+BRACE = "text with @{ is not supported"
+LITERALS = (
+    ("address", re.compile(r"://|[Ww][Ww][Ww]\.")),
+    (
+        "id",
+        re.compile(
+            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
+            r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+        ),
+    ),
+    ("email", re.compile(r"[^\s@'(),]@[^\s@'(),.]+\.\w")),
+)
 
 
 class FlowError(Exception):
     pass
+
+
+def shown(text: str) -> str:
+    if any(pattern.search(text) for _, pattern in LITERALS):
+        return "(hidden)"
+    return clean(text)
 
 
 class TextTotal:
@@ -141,9 +159,9 @@ class Parser:
             raise FlowError(f"calls nest at most {MAX_DEPTH} deep")
         name = self.tokens.popleft()[1]
         if not self.take("("):
-            raise FlowError(f"expected ( after {clean(name)}")
+            raise FlowError(f"expected ( after {shown(name)}")
         if name not in FUNCTIONS:
-            raise FlowError(f"function {clean(name)} is not supported")
+            raise FlowError(f"function {shown(name)} is not supported")
         args: list[Call | str | int] = []
         if not self.take(")"):
             args.append(self.value(depth))
@@ -184,6 +202,8 @@ def parse(expression: str) -> Call:
         raise FlowError(f"an expression has at most {MAX_EXPRESSION} characters")
     if START.match(expression) is None:
         raise FlowError("an expression starts with @ and a function name")
+    if "@{" in expression:
+        raise FlowError(BRACE)
     parser = Parser(tokenize(expression))
     result = parser.call(1)
     if parser.tokens:
@@ -208,9 +228,9 @@ def reference_error(
         name = str(item.args[0])
         if item.name == "parameters":
             if name not in parameters:
-                return f"no parameter named {clean(name)}"
+                return f"no parameter named {shown(name)}"
         elif name not in earlier:
-            return f"no earlier action named {clean(name)}"
+            return f"no earlier action named {shown(name)}"
     return None
 
 
@@ -225,7 +245,7 @@ def read_key(value: object, key: str | int) -> object:
         if value is None:
             return None
         if not isinstance(value, Mapping):
-            raise FlowError(f"cannot read key {clean(part)} of this value")
+            raise FlowError(f"cannot read key {shown(part)} of this value")
         value = value.get(part)
     return value
 
@@ -248,7 +268,7 @@ def entry(scope: Mapping[str, object], section: str, name: str) -> object:
     if isinstance(found, Mapping) and name in found:
         return found[name]
     kind = "parameter" if section == "parameters" else "finished action"
-    raise FlowError(f"no {kind} named {clean(name)}")
+    raise FlowError(f"no {kind} named {shown(name)}")
 
 
 def apply(name: str, args: list[object], scope: Mapping[str, object]) -> object:
@@ -369,7 +389,7 @@ def check_inputs(
                 raise FlowError("a key must not start with @")
         elif isinstance(item, str):
             if "@{" in item:
-                raise FlowError("text with @{ is not supported")
+                raise FlowError(BRACE)
             if item.startswith("@"):
                 check_expression(item, parameters, earlier)
 
@@ -389,7 +409,10 @@ def load_parameters(definition: Mapping[str, object]) -> dict[str, object]:
     values = {}
     for name, item in parameters.items():
         if not isinstance(item, Mapping):
-            raise FlowError(f"parameter {clean(str(name))} is not an object")
+            raise FlowError(f"parameter {shown(str(name))} is not an object")
+        for _, text in nested_items(item.get("defaultValue")):
+            if isinstance(text, str) and "@{" in text:
+                raise FlowError(BRACE)
         values[name] = item.get("defaultValue")
     return values
 
@@ -421,7 +444,7 @@ def load_trigger(definition: Mapping[str, object]) -> tuple[object, list[str]]:
 def load_action(
     name: str, item: object, names: Container[str]
 ) -> tuple[Mapping[str, object], Mapping[str, list[str]]]:
-    label = f"action {clean(name)}"
+    label = f"action {shown(name)}"
     if not isinstance(item, Mapping):
         raise FlowError(f"{label} is not an object")
     kind = item.get("type")
@@ -515,7 +538,7 @@ def run(
     plan = load_plan(definition)
     for name, result in action_results.items():
         if name not in plan.actions or plan.actions[name]["type"] == "Compose":
-            raise FlowError(f"no connector action named {clean(name)}")
+            raise FlowError(f"no connector action named {shown(name)}")
         if result.status not in RESULTS:
             raise FlowError("a result status is not supported")
     finished: dict[str, dict[str, object]] = {}

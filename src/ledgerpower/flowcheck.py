@@ -15,6 +15,7 @@ from ledgerpower.flowsim import (
     ACTION_TYPES,
     AFTER,
     DEFINITION_KEYS,
+    LITERALS,
     MAX_ACTIONS,
     TRIGGER_KEYS,
     TRIGGER_TYPE,
@@ -26,6 +27,7 @@ from ledgerpower.flowsim import (
     load_plan,
     nested_items,
     parse,
+    shown,
     topological,
 )
 from ledgerpower.pac import clean
@@ -56,17 +58,7 @@ DURATION = re.compile(r"P[0-9]{1,3}D|PT[0-9]{1,3}H")
 FLOW_NAME = re.compile(
     r"[A-Za-z0-9]+-([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\.json"
 )
-LITERALS = (
-    ("address", re.compile(r"://|[Ww][Ww][Ww]\.")),
-    (
-        "id",
-        re.compile(
-            r"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-"
-            r"[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
-        ),
-    ),
-    ("email", re.compile(r"[^\s@'(),]@[^\s@'(),.]+\.\w")),
-)
+PLAIN = re.compile(r"[A-Za-z0-9 _.$/()\[\]-]{1,80}")
 BIND = "@odata.bind"
 
 
@@ -114,6 +106,7 @@ OPERATIONS = {
 @dataclass(frozen=True)
 class Table:
     name: str
+    label: str
     entity_set: str
     columns: dict[str, str]
 
@@ -150,7 +143,7 @@ def read_flow(path: Path) -> tuple[str, str] | dict[str, Any]:
             parse_int=whole,
         )
     except DuplicateKey as error:
-        return "flow-json", f"key {clean(str(error))} repeats"
+        return "flow-json", f"key {shown(str(error))} repeats"
     except (ValueError, RecursionError):
         return "flow-json", "the file is not well formed UTF-8 JSON"
     if not isinstance(value, dict):
@@ -166,7 +159,12 @@ def read_xml(path: Path) -> ET.Element | None:
 
 
 def text_of(value: object) -> str:
-    return clean(value) if isinstance(value, str) else "(not text)"
+    return shown(value) if isinstance(value, str) else "(not text)"
+
+
+def place(where: tuple[str, ...]) -> str:
+    parts = (p if PLAIN.fullmatch(p) and shown(p) == p else "(name)" for p in where)
+    return " > ".join(parts) or "(top)"
 
 
 def every_text(value: object) -> Iterator[tuple[tuple[str, ...], bool, str]]:
@@ -257,7 +255,9 @@ class FlowChecker:
                 text = text.removesuffix(BIND)
             for kind, pattern in LITERALS:
                 if pattern.search(text):
-                    self.add("flow-literal", f"literal {kind} in {clean(text)}")
+                    part = "key" if is_key else "value"
+                    message = f"literal {kind} in a {part} at {place(where)}"
+                    self.add("flow-literal", message)
 
     def check_parameters(self, value: object) -> dict[str, Any]:
         if not isinstance(value, dict):
@@ -268,7 +268,7 @@ class FlowChecker:
                 or not isinstance(item.get("type"), str)
                 or not set(item) <= {"defaultValue", "type", "metadata"}
             ):
-                self.add("flow-shape", f"parameter {clean(name)} has a bad shape")
+                self.add("flow-shape", f"parameter {shown(name)} has a bad shape")
             if name in BUILT_IN and item != {
                 "defaultValue": {},
                 "type": BUILT_IN[name],
@@ -307,7 +307,7 @@ class FlowChecker:
             self.add("flow-shape", f"more than {MAX_ACTIONS} actions")
             return {}
         for name, item in value.items():
-            label = f"action {clean(name)}"
+            label = f"action {shown(name)}"
             step = mapping(item)
             if not isinstance(item, dict) or not set(step) <= ACTION_KEYS:
                 self.add("flow-shape", f"{label} has a bad shape")
@@ -333,16 +333,18 @@ class FlowChecker:
         after: dict[str, dict[str, list[str]]] = {}
         for name, step in actions.items():
             after[name] = {}
+            label = ""
             for target, statuses in mapping(mapping(step).get("runAfter")).items():
-                label = f"action {clean(name)}"
                 if not (
                     isinstance(statuses, list)
                     and statuses
                     and all(s in AFTER for s in statuses)
                 ):
+                    label = label or f"action {shown(name)}"
                     self.add("flow-run-after", f"{label} has a bad status list")
                 elif target not in actions:
-                    missing = f"{label} runs after the missing {clean(target)}"
+                    label = label or f"action {shown(name)}"
+                    missing = f"{label} runs after the missing {shown(target)}"
                     self.add("flow-run-after", missing)
                 else:
                     after[name][target] = statuses
@@ -350,7 +352,7 @@ class FlowChecker:
         ordered = set(order)
         stuck = [name for name in actions if name not in ordered]
         if stuck:
-            first = clean(stuck[0])
+            first = shown(stuck[0])
             message = f"a cycle holds back {len(stuck)} actions, first {first}"
             self.add("flow-cycle", message)
         possible: dict[str, set[str]] = {}
@@ -362,7 +364,7 @@ class FlowChecker:
             if skipped:
                 possible[name].add("Skipped")
             if not runs:
-                self.add("flow-reachable", f"action {clean(name)} can never run")
+                self.add("flow-reachable", f"action {shown(name)} can never run")
         return after
 
     def check_approval(self, actions: dict[str, Any]) -> None:
@@ -382,7 +384,7 @@ class FlowChecker:
             if not handled:
                 self.add(
                     "flow-approval",
-                    f"approval {clean(name)} has no step that runs after "
+                    f"approval {shown(name)} has no step that runs after "
                     "Failed or TimedOut",
                 )
 
@@ -393,7 +395,7 @@ class FlowChecker:
             yield "the trigger", True, trigger
         for name, step in actions.items():
             if mapping(step).get("type") in CONNECTOR_TYPES:
-                yield f"action {clean(name)}", False, mapping(step)
+                yield f"action {shown(name)}", False, mapping(step)
 
     def check_operations(
         self, trigger: dict[str, Any], actions: dict[str, Any]
@@ -424,7 +426,7 @@ class FlowChecker:
                 if operation.writes and key.startswith("item/"):
                     columns += 1
                 elif key not in operation.required + operation.optional:
-                    message = f"{label} has the extra parameter {clean(key)}"
+                    message = f"{label} has the extra parameter {shown(key)}"
                     self.add("flow-operation", message)
             if operation.writes and not columns:
                 self.add("flow-operation", f"{label} writes no column")
@@ -437,7 +439,7 @@ class FlowChecker:
             root = read_xml(self.root / "Entities" / entry.name / "Entity.xml")
             entity = None if root is None else root.find("EntityInfo/entity")
             if root is None or entity is None:
-                message = f"cannot read the table file of {clean(entry.name)}"
+                message = f"cannot read the table file of {shown(entry.name)}"
                 self.add("flow-column", message)
                 continue
             columns = {
@@ -445,7 +447,8 @@ class FlowChecker:
                 for a in entity.findall("attributes/attribute")
             }
             entity_set = entity.findtext("EntitySetName", "")
-            tables.append(Table(entity.get("Name", ""), entity_set, columns))
+            logical = entity.get("Name", "")
+            tables.append(Table(logical, shown(logical), entity_set, columns))
         return tables
 
     def trigger_table(
@@ -468,7 +471,7 @@ class FlowChecker:
             wanted = given.get("entityName")
             table = next((t for t in tables if t.entity_set == wanted), None)
             if table is None:
-                message = f"action {clean(name)} names no table of the solution"
+                message = f"action {shown(name)} names no table of the solution"
                 self.add("flow-column", f"{message}: {text_of(wanted)}")
                 continue
             for key in given:
@@ -477,10 +480,10 @@ class FlowChecker:
                 column = key.removeprefix("item/").removesuffix(BIND)
                 kind = table.columns.get(column)
                 if kind is None:
-                    message = f"{table.name} has no column {clean(column)}"
+                    message = f"{table.label} has no column {shown(column)}"
                     self.add("flow-column", clean(message, 160))
                 elif (kind == "lookup") != key.endswith(BIND):
-                    message = f"{clean(column)} needs {BIND} only if it is a lookup"
+                    message = f"{shown(column)} needs {BIND} only if it is a lookup"
                     self.add("flow-column", message)
 
     def check_expressions(
@@ -517,11 +520,11 @@ class FlowChecker:
             rest = dict(mapping(item))
             if "inputs" in rest:
                 found = earlier.get(name, every)
-                sites.append((f"action {clean(name)}", rest.pop("inputs"), found))
+                sites.append((f"action {shown(name)}", rest.pop("inputs"), found))
             others.append(rest)
         for _, _, text in every_text(others):
             if text.startswith("@") or "@{" in text:
-                self.add("flow-expression", f"no expression belongs in {clean(text)}")
+                self.add("flow-expression", f"no expression belongs in {shown(text)}")
         for label, value, found in sites:
             try:
                 items = list(nested_items(value))
@@ -571,13 +574,13 @@ class FlowChecker:
                 message = "triggerOutputs() is read as one 'body/<column>' key"
                 self.add("flow-column", message)
             elif table is not None and key.removeprefix("body/") not in table.columns:
-                self.add("flow-column", f"the trigger row has no {clean(key)}")
+                self.add("flow-column", f"the trigger row has no {shown(key)}")
         elif item.name == "actions" and item.keys != ("status",):
             self.add("flow-column", "actions() is read for the status only")
         elif item.name == "outputs":
             name = str(item.args[0])
             if operation_key(actions.get(name))[0] == DATAVERSE:
-                message = f"the outputs of the Dataverse step {clean(name)} are read"
+                message = f"the outputs of the Dataverse step {shown(name)} are read"
                 self.add("flow-column", message)
 
     def solution_references(self) -> dict[str, str]:
@@ -613,12 +616,12 @@ class FlowChecker:
                 or not isinstance(logical, str)
                 or not isinstance(wanted, str)
             ):
-                self.add("flow-connection", f"reference {clean(name)} has a bad shape")
+                self.add("flow-connection", f"reference {shown(name)} has a bad shape")
                 continue
             apis[name] = wanted
             if solution.get(logical) != API_PREFIX + wanted:
-                message = f"the solution has no reference {clean(logical)}"
-                self.add("flow-connection", f"{message} for {clean(wanted)}")
+                message = f"the solution has no reference {shown(logical)}"
+                self.add("flow-connection", f"{message} for {shown(wanted)}")
         for label, _, step in self.connector_steps(trigger, actions):
             host = host_of(step)
             used = host.get("connectionName")
@@ -633,7 +636,7 @@ class FlowChecker:
         for name, item in parameters.items():
             if name in BUILT_IN:
                 continue
-            label = f"parameter {clean(name)}"
+            label = f"parameter {shown(name)}"
             schema = mapping(mapping(item).get("metadata")).get("schemaName")
             if not isinstance(schema, str) or not VARIABLE_NAME.fullmatch(schema):
                 self.add("flow-environment", f"{label} names no environment variable")
@@ -641,7 +644,7 @@ class FlowChecker:
             folder = self.root / "environmentvariabledefinitions" / schema
             root = read_xml(folder / "environmentvariabledefinition.xml")
             if root is None or root.get("schemaname") != schema:
-                message = f"{label}: the solution has no variable {clean(schema)}"
+                message = f"{label}: the solution has no variable {shown(schema)}"
                 self.add("flow-environment", message)
                 continue
             kind = mapping(item).get("type")

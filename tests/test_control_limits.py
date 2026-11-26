@@ -3,12 +3,13 @@ from pathlib import Path
 
 from tools.build_demo import DISCLAIMER
 
-from ledgerpower.flowsim import FUNCTIONS
+from ledgerpower.flowsim import FUNCTIONS, ActionResult, run
 from ledgerpower.solutioncheck import parse_xml
-from tests.flow_support import definition, load_flow
+from tests.flow_support import WAIT, answer, definition, invoice, load_flow
 from tests.solution_support import ROOT, SOURCE
 
 ADR = "docs/adr/0004-flow-checker-and-model.md"
+APPROVER = "Approver email (tzk_approveremail)"
 PLACES = ["README.md", "docs/spec.md", ADR]
 LIMITS = [
     "The approval is not a real control.",
@@ -20,6 +21,15 @@ LIMITS = [
     "The condition reads only `tzk_amountcents`: `tzk_amount` is a separate column "
     "and nothing in these files keeps the two equal.",
     "The flow puts no amount column and no vendor column into the approval request.",
+    "The approver role has write on `tzk_invoice` and create and write on "
+    "`tzk_approval`, so a person with that role can set the status by hand and add "
+    "or change approval rows. The rows are not proof of an approval.",
+    "Text that a user types (`tzk_name`, `tzk_enteredby`) goes into the approval "
+    "title and details, so a clerk could put misleading text or links in front of "
+    "the approver (rendering not verified).",
+    "The flow compares the responder only with `tzk_enteredby`, never with the "
+    "approver address variable (`tzk_approveremail`), so an answer from another "
+    "responder counts.",
 ]
 
 
@@ -37,6 +47,61 @@ def test_clerk_role_can_create_and_write_invoices() -> None:
     path = SOURCE / "Roles" / "Ledgerpower Clerk.xml"
     found = {p.get("name") for p in parse_xml(path.read_bytes()).iter("RolePrivilege")}
     assert {"prvCreatetzk_invoice", "prvWritetzk_invoice"} <= found
+
+
+def test_approver_role_can_set_invoices_and_approval_rows() -> None:
+    path = SOURCE / "Roles" / "Ledgerpower Approver.xml"
+    found = {p.get("name") for p in parse_xml(path.read_bytes()).iter("RolePrivilege")}
+    assert {
+        "prvWritetzk_invoice",
+        "prvCreatetzk_approval",
+        "prvWritetzk_approval",
+    } <= found
+
+
+def test_title_and_details_hold_the_typed_columns() -> None:
+    step = definition()["actions"][WAIT]["inputs"]["parameters"]
+    title = step["WebhookApprovalCreationInput/title"]
+    details = step["WebhookApprovalCreationInput/details"]
+    assert "triggerOutputs()?['body/tzk_name']" in title
+    assert "triggerOutputs()?['body/tzk_enteredby']" in details
+
+
+def test_only_the_assigned_to_value_reads_the_approver_variable() -> None:
+    actions = definition()["actions"]
+    assert str(actions).count(APPROVER) == 1
+    step = actions[WAIT]["inputs"]["parameters"]
+    assert APPROVER in step["WebhookApprovalCreationInput/assignedTo"]
+
+
+def test_model_counts_an_answer_from_another_responder() -> None:
+    flow = definition()
+    flow["parameters"][APPROVER]["defaultValue"] = "approver@example.invalid"
+    reply = answer("Approve", "someone-else@example.invalid")
+    trace = run(flow, invoice(), {WAIT: ActionResult("Succeeded", reply)})
+    steps = {step.name: step for step in trace.steps}
+    assert steps["Decision"].outputs == 512900000
+
+
+def test_the_approver_variable_has_no_default_value() -> None:
+    folder = SOURCE / "environmentvariabledefinitions"
+    found = {}
+    for name in ("tzk_approveremail", "tzk_approvalthresholdcents"):
+        path = folder / name / "environmentvariabledefinition.xml"
+        tags = [item.tag for item in parse_xml(path.read_bytes()).iter()]
+        found[name] = [t for t in tags if t.lower() == "defaultvalue"]
+    assert found == {
+        "tzk_approveremail": [],
+        "tzk_approvalthresholdcents": ["defaultvalue"],
+    }
+
+
+def test_every_status_text_names_the_diagram_function() -> None:
+    status = read("docs/spec.md").split("\n")[2]
+    assert status.startswith("Status:")
+    assert "`to_mermaid`" in status
+    for name in ("README.md", "CHANGELOG.md"):
+        assert "`to_mermaid`" in read(name), name
 
 
 def test_the_one_flow_starts_on_the_create_message() -> None:

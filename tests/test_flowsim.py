@@ -519,6 +519,33 @@ def test_model_refuses_a_definition_outside_the_subset(
         run(broken(change), invoice(), {})
 
 
+@pytest.mark.parametrize(
+    "expression",
+    ["@equals('@{x}', '@{x}')", "@equals(concat('a@{', 'b'), 'c')"],
+)
+def test_model_refuses_a_brace_expression_in_a_condition(expression: str) -> None:
+    changed = broken(
+        lambda d: next(iter(d["triggers"].values()))["conditions"][0].update(
+            expression=expression
+        )
+    )
+    message = "text with @{ is not supported"
+    with pytest.raises(FlowError, match=f"^{re.escape(message)}$"):
+        run(changed, invoice(), {})
+    with pytest.raises(FlowError, match=f"^{re.escape(message)}$"):
+        evaluate(expression, SCOPE)
+
+
+@pytest.mark.parametrize("value", ["a@{b}", {"k": ["@{b}"]}, {"@{k}": 1}])
+def test_model_refuses_a_brace_expression_in_a_default_value(value: object) -> None:
+    changed = broken(
+        lambda d: d["parameters"]["$connections"].update(defaultValue=value)
+    )
+    message = "text with @{ is not supported"
+    with pytest.raises(FlowError, match=f"^{re.escape(message)}$"):
+        run(changed, invoice(), {})
+
+
 def many(count: int) -> Any:
     step = {"type": "Compose", "inputs": 1, "runAfter": {}}
     return broken(lambda d: d.update(actions={f"a{n}": step for n in range(count)}))

@@ -7,7 +7,7 @@ Context: the example needs vendors, invoices and approval decisions as Dataverse
 Options for the tables:
 
 - One invoice table with the approver and the decision as columns. One row per invoice, but a second decision or a timeout has no place to go.
-- Three tables with one to many relationships: `tzk_vendor` to `tzk_invoice`, and `tzk_invoice` to `tzk_approval`. An invoice can have several decisions, and the approval table can be written by a flow that has no right to change invoices.
+- Three tables with one to many relationships: `tzk_vendor` to `tzk_invoice`, and `tzk_invoice` to `tzk_approval`. An invoice can have several decisions, and the right to write the approval table is separate from the right to change invoices.
 
 Options for money:
 

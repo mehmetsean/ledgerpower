@@ -2,7 +2,7 @@ import ast
 import re
 from pathlib import Path
 
-from ledgerpower.flowschema import MAX_ERRORS
+from ledgerpower.flowschema import MAX_ENTRIES, MAX_ERRORS, MAX_VALUES
 from ledgerpower.flowsim import (
     MAX_ACTIONS,
     MAX_DEPTH,
@@ -176,6 +176,9 @@ def test_flow_limits_in_the_docs_are_the_code_constants() -> None:
         f"numbers of at most {MAX_DIGITS} digits",
         f"-> list[str]`, at most {MAX_ERRORS} entries",
         f"with at most {MAX_ACTIONS} actions",
+        f"The schema findings are the first {MAX_ERRORS} of all errors",
+        f"more than {MAX_ENTRIES} entries in one of its top level",
+        f"more than {MAX_VALUES} values in all",
     ):
         assert phrase in spec, phrase
     assert f"A `concat` or `toLower` result has at most {MAX_TEXT} characters" in adr

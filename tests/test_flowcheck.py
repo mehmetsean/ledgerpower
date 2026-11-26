@@ -141,6 +141,100 @@ def test_literal_patterns_are_quick_on_long_runs(tmp_path: Path) -> None:
     assert time.monotonic() - start < 10
 
 
+@pytest.mark.parametrize(
+    "expression",
+    ["@equals('@{x}', '@{x}')", "@equals(concat('a@{', 'b'), 'c')"],
+)
+def test_condition_with_a_brace_expression_is_refused(
+    tmp_path: Path, expression: str
+) -> None:
+    doc = load_flow()
+    trigger(doc)["conditions"][0]["expression"] = expression
+    assert [(item.rule, item.message) for item in check_doc(tmp_path, doc)] == [
+        ("flow-expression", "a condition: text with @{ is not supported")
+    ]
+
+
+def test_many_links_under_a_huge_name_are_checked_quickly(tmp_path: Path) -> None:
+    doc = load_flow()
+    inner(doc)["actions"]["n" * 1_000_000] = {
+        "type": "Compose",
+        "inputs": 1,
+        "runAfter": {f"m{n}": ["Succeeded"] for n in range(20_000)}
+        | {f"s{n}": [] for n in range(20_000)},
+    }
+    data = json.dumps(doc, separators=(",", ":")).encode()
+    assert len(data) < MAX_BYTES
+    start = time.monotonic()
+    findings = check_bytes(tmp_path, data)
+    assert time.monotonic() - start < 10
+    assert len([f for f in findings if f.rule == "flow-run-after"]) == 40_000
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (
+            compose("https://secret.invalid/token"),
+            "literal address in a value at properties > definition > actions > inputs",
+        ),
+        (
+            compose({"secret@host.invalid": 1}),
+            "literal email in a key at properties > definition > actions > inputs",
+        ),
+        (
+            compose({"secret@host.invalid": "www.secret.invalid"}),
+            "literal address in a value at properties > definition > actions > (name)",
+        ),
+        (
+            lambda d: d.update({"secret@host.invalid": 1}),
+            "literal email in a key at (top)",
+        ),
+        (
+            lambda d: reference(d)["api"].update(note="secret@host.invalid"),
+            "literal email in a value at "
+            "properties > connectionReferences > shared_approvals > note",
+        ),
+    ],
+)
+def test_literal_finding_names_the_kind_and_place_only(
+    tmp_path: Path, change: Change, message: str
+) -> None:
+    doc = load_flow()
+    change(doc)
+    findings = check_doc(tmp_path, doc)
+    assert message in [f.message for f in findings if f.rule == "flow-literal"]
+    assert all("secret" not in item.message for item in findings)
+
+
+@pytest.mark.parametrize(
+    "change",
+    [
+        compose("@parameters('secret@host.invalid')"),
+        compose("@outputs('secret@host.invalid')"),
+        compose("@triggerOutputs()?['body/secret@host.invalid']"),
+        compose(1, "secret@host.invalid"),
+        compose({"@secret@host.invalid": 1}),
+        lambda d: parameters(d).update(entityName="secret@host.invalid"),
+        lambda d: parameters(d).update({"item/secret@host.invalid": 1}),
+        lambda d: parameters(d).update({"secret@host.invalid": 1}),
+        lambda d: action(d).update(runAfter={"secret@host.invalid": ["Succeeded"]}),
+        lambda d: reference(d)["connection"].update(
+            connectionReferenceLogicalName="secret@host.invalid"
+        ),
+        lambda d: reference(d)["api"].update(name="secret@host.invalid"),
+        lambda d: inner(d)["parameters"].update({"secret@host.invalid": 1}),
+        lambda d: inner(d).update(contentVersion="@secret@host.invalid"),
+    ],
+)
+def test_no_finding_prints_a_literal(tmp_path: Path, change: Change) -> None:
+    doc = load_flow()
+    change(doc)
+    findings = check_doc(tmp_path, doc)
+    assert len(findings) >= 2
+    assert all("secret" not in item.message for item in findings)
+
+
 def test_shipped_rows_write_every_required_approval_column() -> None:
     path = SOURCE / "Entities" / "tzk_approval" / "Entity.xml"
     required = {
@@ -1092,6 +1186,13 @@ def test_flow_solution_sub_rules_give_their_own_message(
     root = copy_solution(tmp_path / "src")
     change(root)
     assert [item.message for item in check_flow(flow_path(root), root)] == [message]
+
+
+def test_repeated_literal_key_is_not_printed(tmp_path: Path) -> None:
+    data = b'{"secret@host.invalid": 1, "secret@host.invalid": 2}'
+    assert [item.message for item in check_bytes(tmp_path, data)] == [
+        "key (hidden) repeats"
+    ]
 
 
 def test_literals_outside_the_flow_json_are_not_scanned(tmp_path: Path) -> None:
