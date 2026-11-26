@@ -18,6 +18,7 @@ from ledgerpower.mutate import (
     copy_parts,
     plant,
 )
+from ledgerpower.output import run_cli
 from ledgerpower.pac import PacError, clean, run_command, run_pac
 from ledgerpower.settings import check_settings_file
 from ledgerpower.solutioncheck import (
@@ -265,4 +266,4 @@ def main(argv: Sequence[str], root: Path = ROOT, pack: Pack = pack_succeeds) -> 
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run_cli(lambda: main(sys.argv[1:])))

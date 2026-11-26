@@ -20,6 +20,7 @@ from tools.build_demo import (
 from ledgerpower.aging import BUCKET_KEYS
 from ledgerpower.mutate import MutateError
 from ledgerpower.notice import NOTICE
+from ledgerpower.output import printable, run_cli
 from ledgerpower.pac import PacError
 from ledgerpower.synthmap import SynthError
 
@@ -27,7 +28,6 @@ ROOT = Path(__file__).resolve().parent.parent
 GOLDEN_DAY = date(2025, 6, 30)
 BUNDLE = "component/out/controls/AgingBuckets/bundle.js"
 USAGE = "usage: python -m scripts.reproduce_readme --check"
-FORMATS = ("Swagger 2.0",)
 
 
 class ReadmeError(Exception):
@@ -69,6 +69,7 @@ def file_claims(root: Path) -> list[str]:
     dotnet = json.loads(read(root, "global.json"))["sdk"]["version"]
     node = read(root, ".nvmrc").strip().removesuffix(".0")
     seed = f"(seed {SYNTH_SEED})"
+    swagger = json.loads(read(root, "connector/apiDefinition.swagger.json"))
     return [
         f"into {len(BUCKET_KEYS)} age groups",
         f"for {tables} tables, {links} relationships and {roles} security roles",
@@ -80,6 +81,7 @@ def file_claims(root: Path) -> list[str]:
         f"Node {node} or later",
         f"at least {floor.group(1)} percent",
         seed,
+        f"Swagger {swagger['swagger']}",
     ]
 
 
@@ -141,7 +143,7 @@ def prose(text: str) -> str:
 def check(text: str, claims: Sequence[str]) -> list[str]:
     problems = [f"README.md lacks: {c}" for c in claims if c not in text]
     left = text
-    for known in sorted((*claims, NOTICE, *FORMATS), key=len, reverse=True):
+    for known in sorted((*claims, NOTICE), key=len, reverse=True):
         left = left.replace(known, " ")
     for line in prose(left).splitlines():
         if re.search(r"\d", line):
@@ -167,11 +169,15 @@ def main(
         PacError,
         SynthError,
         OSError,
+        ValueError,
+        LookupError,
+        TypeError,
+        subprocess.SubprocessError,
     ) as error:
-        print(error)
+        print(printable(f"{type(error).__name__}: {error}"))
         return 1
     for line in problems:
-        print(line)
+        print(printable(line))
     if problems:
         return 1
     print(f"README check ok: {len(claims)} claims")
@@ -179,4 +185,4 @@ def main(
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run_cli(lambda: main(sys.argv[1:])))

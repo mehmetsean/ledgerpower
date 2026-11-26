@@ -47,6 +47,12 @@ def detail(fake: Fake, name: str) -> str:
             "the token reply holds no token",
         ),
         (
+            "oauth2",
+            Reply(200, b'{"access_token": "line\\nbreak"}'),
+            "web token",
+            "the token reply holds no token",
+        ),
+        (
             "EntityDefinitions",
             Reply(200, b"<html>"),
             "read tables, roles and component",

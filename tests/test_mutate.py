@@ -292,7 +292,9 @@ def test_a_link_named_like_a_finder_file_is_refused(
     folder = root / "solution" / "src" / "Workflows"
     (folder / ".DS_Store").symlink_to(tmp_path / target)
     assert check_workflows(root / "solution" / "src")
-    with pytest.raises(MutateError, match="cannot copy the folder"):
+    with pytest.raises(
+        MutateError, match="^cannot copy the folder to plant defects in$"
+    ):
         copy_parts(root, tmp_path / "copy")
 
 

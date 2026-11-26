@@ -17,6 +17,7 @@ from ledgerpower.api.app import (
     error_body,
     send_json,
 )
+from ledgerpower.output import run_cli
 from ledgerpower.pac import clean
 from ledgerpower.synthmap import SynthError
 
@@ -186,4 +187,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli(lambda: main()))

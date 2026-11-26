@@ -1,6 +1,8 @@
 import json
+import re
 import socket
 import subprocess
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -9,15 +11,20 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
 from ledgerpower.notice import NOTICE
+from ledgerpower.proof.config import GUID
 from ledgerpower.proof.run import (
+    ABOVE_CENTS,
+    BELOW_CENTS,
     ROOT,
     SAMPLE,
     SCREENSHOTS,
+    SEED_COUNT,
+    THRESHOLD_CENTS,
     has_solution,
     ids_for,
     main,
 )
-from ledgerpower.proof.runner import ProofError
+from ledgerpower.proof.runner import ProofError, Reply
 from tests.proof_support import ENV, HOST, NEW_CONNECTOR, SECRET, SENSITIVE, Fake
 
 STORED = Path(__file__).parent / "fixtures" / "proof_dry_run.txt"
@@ -38,6 +45,14 @@ def forbid(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("builtins.input", refuse)
     for name in ("mkdir", "write_text", "write_bytes", "unlink", "rmdir"):
         monkeypatch.setattr(Path, name, refuse)
+
+
+@pytest.fixture(autouse=True)
+def no_real_runner(monkeypatch: pytest.MonkeyPatch) -> None:
+    def refuse(root: Path) -> None:
+        raise Boom
+
+    monkeypatch.setattr("ledgerpower.proof.run.RealRunner", refuse)
 
 
 def full_run(fake: Fake, env: dict[str, str] = ENV) -> tuple[int, list[str]]:
@@ -82,7 +97,10 @@ def test_dry_run_prints_the_stored_list_and_touches_nothing(
     assert lines == wanted
 
 
-def test_dry_run_ignores_the_environment_variables() -> None:
+def test_dry_run_ignores_the_environment_variables(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    forbid(monkeypatch)
     lines: list[str] = []
     assert main(["--dry-run", "--yes"], env=ENV, say=lines.append) == 0
     assert lines == STORED.read_text(encoding="utf-8").splitlines()
@@ -172,17 +190,117 @@ def test_full_run_succeeds_and_tears_down_in_order() -> None:
     assert len(left) == 1 and "unmanaged solution" in left[0]
 
 
-def test_every_deleted_row_was_created_by_this_run() -> None:
-    fake = Fake()
-    full_run(fake)
-    posted = [e for e in fake.events if e.startswith("POST ") and "/tzk_" in e]
-    rows = [
-        e
+def deleted_rows(fake: Fake) -> list[str]:
+    return [
+        e.rsplit("/", 1)[-1]
         for e in fake.events
         if e.startswith("DELETE ") and ("/tzk_invoices(" in e or "/tzk_vendors(" in e)
     ]
-    assert len(posted) == len(rows) == 24
+
+
+def test_every_deleted_row_was_created_by_this_run() -> None:
+    fake = Fake()
+    full_run(fake)
+    rows = deleted_rows(fake)
+    assert len(fake.made) == len(rows) == 24
     assert len(set(rows)) == 24
+    assert set(rows) == set(fake.made)
+    approvals = {e for e in fake.events if "/tzk_approvals(" in e}
+    assert approvals == {
+        f"DELETE https://{HOST}/api/data/v9.2/"
+        "tzk_approvals(00000000-0000-0000-0000-0000000000a1)"
+    }
+
+
+def test_no_id_and_no_variable_value_reaches_the_output() -> None:
+    fake = Fake()
+    _, lines = full_run(fake)
+    stored = "\n".join(lines) + "".join(fake.saved.values())
+    assert GUID.search(stored) is None
+    for value in ENV.values():
+        assert value.casefold() not in stored.casefold()
+
+
+def test_output_is_escaped_before_it_is_printed() -> None:
+    class Hostile(Fake):
+        def command(self, argv: Sequence[str]) -> str:
+            if "who" in argv:
+                raise ProofError("bad \x1b[31m \u202e\r\n" + "x" * 5000)
+            return super().command(argv)
+
+    _, lines = full_run(Hostile())
+    assert all(" " <= c <= "~" for line in lines for c in line)
+    assert any("\\x1b[31m \\u202e" in line for line in lines)
+    assert max(len(line) for line in lines) < 500
+
+
+@pytest.mark.parametrize("error", [BrokenPipeError(), ValueError("closed")])
+def test_a_dead_output_does_not_stop_the_teardown(error: Exception) -> None:
+    def dead(text: str) -> None:
+        raise error
+
+    fake = Fake()
+    assert main(["--yes"], env=ENV, runner=fake, say=dead) == 0
+    assert fake.events[-1].endswith("auth clear")
+    assert set(deleted_rows(fake)) == set(fake.made)
+    assert len(fake.made) == 24
+    assert set(statuses(fake).values()) == {"ok"}
+
+
+@pytest.mark.parametrize("kind", [KeyboardInterrupt, SystemExit])
+@pytest.mark.parametrize(
+    ("word", "step"),
+    [("import", "import"), ("delete", "teardown: delete solution")],
+)
+def test_a_stopped_step_is_recorded_once_and_teardown_ends(
+    kind: type[BaseException], word: str, step: str
+) -> None:
+    class Stop(Fake):
+        def command(self, argv: Sequence[str]) -> str:
+            output = super().command(argv)
+            if word in argv:
+                raise kind
+            return output
+
+    fake = Stop()
+    with pytest.raises(kind):
+        full_run(fake)
+    steps = result(fake)["steps"]
+    assert isinstance(steps, list)
+    found = [(s["status"], s["detail"]) for s in steps if s["name"] == step]
+    assert found == [("failed", "interrupted")]
+    assert fake.events[-1].endswith("auth clear")
+
+
+def test_a_connector_that_is_not_found_on_delete_is_left_over() -> None:
+    class Gone(Fake):
+        def request(
+            self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
+        ) -> Reply:
+            found = super().request(method, url, headers, body)
+            return Reply(404, b"") if method == "DELETE" else found
+
+    fake = Gone()
+    assert full_run(fake)[0] == 1
+    found = statuses(fake)
+    assert found["teardown: delete rows"] == "ok"
+    assert found["teardown: delete connector"] == "failed"
+    left = result(fake)["left"]
+    assert isinstance(left, list)
+    assert "a connector made by this run may exist" in left
+
+
+def test_the_proof_guide_names_the_values_of_the_script() -> None:
+    guide = (ROOT / "docs" / "proof.md").read_text(encoding="utf-8")
+    assert f"add one vendor and {SEED_COUNT} invoices" in guide
+    assert f"the threshold ({THRESHOLD_CENTS} cents)" in guide
+    for cents in (ABOVE_CENTS, BELOW_CENTS):
+        assert f"{cents // 100}.{cents % 100:02d} ({cents} cents)" in guide
+    shots = guide.split("Screenshots to take by hand:")[1].split("\n## ")[0]
+    assert re.findall(r"(?m)^[0-9]+\. (.*)$", shots) == list(SCREENSHOTS)
+    table = guide.split("## Settings")[1].split("\n## ")[0]
+    names = set(re.findall(r"LEDGERPOWER_[A-Z_]+", table))
+    assert names == set(ENV)
 
 
 def test_the_secret_is_only_in_the_sign_in_command() -> None:
@@ -291,13 +409,7 @@ def test_web_error_text_holds_no_reply_body() -> None:
 
 
 def check_safety(fake: Fake) -> None:
-    created = [e for e in fake.events if e.startswith("POST ") and "/tzk_" in e]
-    row_deletes = [
-        e
-        for e in fake.events
-        if e.startswith("DELETE ") and ("/tzk_invoices(" in e or "/tzk_vendors(" in e)
-    ]
-    assert len(row_deletes) <= len(created)
+    assert set(deleted_rows(fake)) <= set(fake.made)
     tried = {
         "solution delete": any(" solution import " in e for e in fake.events),
         "/connectors(": any(" connector create " in e for e in fake.events),
@@ -335,13 +447,11 @@ def test_a_failure_at_any_call_still_tears_down_safely(number: int) -> None:
 
 
 @settings(deadline=None, max_examples=40, suppress_health_check=[HealthCheck.too_slow])
-@given(st.integers(min_value=1, max_value=110))
+@given(st.integers(min_value=1, max_value=total_calls()))
 def test_an_interrupt_at_any_call_still_tears_down(number: int) -> None:
     fake = Fake(interrupt_at=number)
-    try:
+    with pytest.raises(KeyboardInterrupt):
         full_run(fake)
-    except KeyboardInterrupt:
-        pass
     check_safety(fake)
 
 

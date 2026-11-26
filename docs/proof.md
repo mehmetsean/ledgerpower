@@ -8,7 +8,7 @@
 - This repo after `make setup` ([setup.md](setup.md)).
 - The synthetic data: `.venv/bin/synthbiz generate --seed 42 --months 12 --size small --anomaly-rate 0.02 --out data/csv`
 - A Power Platform CLI with no sign-in profile on this machine (`dotnet tool run pac auth list`). The script stops when it finds one, because it ends with `pac auth clear`, which removes every profile.
-- For the web steps (checks, seed rows, connector, flow): an app registration with a secret, added to the environment as an application user with a role that allows these steps. Without it you sign in through the browser, and the script skips every web step and does not create the connector.
+- For the web steps (checks, seed rows, connector, flow): an app registration with a secret, added to the environment as an application user with a role that allows these steps. Without it you sign in through the browser, and the script skips those steps.
 
 ## See the plan first
 
@@ -39,7 +39,7 @@ Set the secret without typing it into your shell history, for example with `read
 .venv/bin/python -m ledgerpower.proof.run --yes
 ```
 
-Without `--yes` it refuses. Each step has its own error handling: a failed step is recorded and the next one runs. The first three steps are different: if sign-in, the environment check or the check that no solution named `ledgerpower` exists fails, nothing else runs. The teardown runs after a failed step and after Ctrl+C. A Ctrl+C during a teardown step ends that step and the next one still runs. A killed process or a lost machine stops the teardown.
+Without `--yes` it refuses. Each step has its own error handling: a failed step is recorded and the next one runs. The first three steps are different: if sign-in, the environment check or the check that no solution named `ledgerpower` exists fails, nothing else runs. The teardown runs after a failed step and after Ctrl+C. A Ctrl+C during a teardown step ends that step and the next one still runs. An interrupted step is recorded as failed. Output that can no longer be written (for example a closed pipe) does not stop the run or the teardown. A killed process or a lost machine stops the teardown.
 
 ## The same steps as clicks
 

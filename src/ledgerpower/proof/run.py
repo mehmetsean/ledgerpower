@@ -12,6 +12,7 @@ from urllib.parse import quote, urlencode
 
 from ledgerpower.money import cents_to_amount
 from ledgerpower.notice import NOTICE
+from ledgerpower.output import quiet, run_cli
 from ledgerpower.proof.config import GUID, Config, ConfigError, Redactor, load_config
 from ledgerpower.proof.runner import DryRunner, ProofError, RealRunner, Reply, Runner
 from ledgerpower.synthmap import parse_cents, parse_date
@@ -102,7 +103,7 @@ class Proof:
         self.runner = runner
         self.root = root
         self.new_id = new_id
-        self.say = say
+        self.say = quiet(say)
         self.report = report
         self.redact = Redactor(config)
         self.redact.add(sys.prefix, "<venv>")
@@ -123,7 +124,7 @@ class Proof:
         self.flow_on = False
         self.flow_ready = False
         self.folder: Path | None = None
-        self.interrupted = False
+        self.stopped: BaseException | None = None
 
     def log(self, kind: str, text: str) -> None:
         line = f"{kind}: {self.redact.shown(text)}"
@@ -143,6 +144,9 @@ class Proof:
             text = f"{type(error).__name__}: {error}"
             self.redact.learn(text)
             detail = self.redact(text)[:ERROR_CUT]
+        except BaseException:
+            self.records.append(Record(name, "failed", "interrupted", self.commands))
+            raise
         detail = self.redact(detail)
         self.records.append(Record(name, status, detail, self.commands))
         if self.report:
@@ -186,14 +190,19 @@ class Proof:
             token = json.loads(reply.body)["access_token"]
         except (ValueError, LookupError, TypeError):
             token = ""
-        if not isinstance(token, str) or not token:
+        plain = isinstance(token, str) and token.isascii() and token.isprintable()
+        if not plain or not token:
             raise ProofError("the token reply holds no token")
         self.token = token
         self.redact.add(token, "<token>")
         return "token received"
 
     def api(
-        self, method: str, path: str, body: Mapping[str, object] | None = None
+        self,
+        method: str,
+        path: str,
+        body: Mapping[str, object] | None = None,
+        missing_ok: bool = False,
     ) -> dict[str, object]:
         if not self.token:
             raise Skip("no web token")
@@ -210,7 +219,7 @@ class Proof:
         self.log("web", f"{method} {url}")
         safe = quote(url, safe=":/?$=&()',@._-")
         reply = self.runner.request(method, safe, headers, data)
-        gone = method == "DELETE" and reply.status == 404
+        gone = missing_ok and method == "DELETE" and reply.status == 404
         if reply.status not in (200, 201, 204) and not gone:
             raise ProofError(f"{method} returned {reply.status}")
         if method != "GET":
@@ -519,7 +528,7 @@ class Proof:
             try:
                 if table == "tzk_invoices":
                     self.delete_approvals(row)
-                self.api("DELETE", f"{table}({row})")
+                self.api("DELETE", f"{table}({row})", missing_ok=True)
                 self.rows.remove((table, row))
             except Exception as error:
                 errors.append(str(error))
@@ -537,7 +546,7 @@ class Proof:
             if not GUID.fullmatch(row):
                 raise ProofError("an approval row has no id")
             self.redact.add(row, f"<approval id {number}>")
-            self.api("DELETE", f"tzk_approvals({row})")
+            self.api("DELETE", f"tzk_approvals({row})", missing_ok=True)
 
     def delete_connector(self) -> str:
         self.api("DELETE", f"connectors({self.connector_id})")
@@ -578,9 +587,8 @@ class Proof:
     def cleanup(self, name: str, step: Callable[[], str]) -> None:
         try:
             self.attempt(name, step)
-        except KeyboardInterrupt:
-            self.interrupted = True
-            self.records.append(Record(name, "failed", "interrupted", self.commands))
+        except BaseException as stop:
+            self.stopped = stop
 
     def teardown(self) -> None:
         if (self.rows or self.flow_on or self.connector_id) and self.config.app_id:
@@ -597,8 +605,8 @@ class Proof:
             self.cleanup("teardown: remove temp folder", self.remove_folder)
         if self.signed_in:
             self.cleanup("teardown: clear sign-in", self.clear_auth)
-        if self.interrupted:
-            raise KeyboardInterrupt
+        if self.stopped is not None:
+            raise self.stopped
 
     def left(self) -> list[str]:
         found = [f"row in {table}: {row}" for table, row in self.rows]
@@ -679,6 +687,7 @@ def main(
     root: Path = ROOT,
     say: Callable[[str], None] = print,
 ) -> int:
+    say = quiet(say)
     parser = argparse.ArgumentParser(
         prog="python -m ledgerpower.proof.run", allow_abbrev=False
     )
@@ -714,4 +723,4 @@ def main(
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    sys.exit(run_cli(lambda: main(sys.argv[1:])))

@@ -120,7 +120,7 @@ Choices:
 
 docs/local-limits.md holds this table plus the result for every CLI command tried.
 
-## Modules and typed public APIs (built: the TypeScript part, `api/`, `solutioncheck.py`, `connectorcheck.py`, `flowcheck.py`, `flowschema.py`, `flowsim.py`, `settings.py`, `zipcheck.py`, `aging.py`, `money.py`, `synthmap.py`, `files.py`, `notice.py`, `mutate.py`, `pac.py`, `roundtrip.py`, `tools/`, `benchmarks/planted.py`, `proof/`, `scripts/` and the .NET test project)
+## Modules and typed public APIs (built: the TypeScript part, `api/`, `solutioncheck.py`, `connectorcheck.py`, `flowcheck.py`, `flowschema.py`, `flowsim.py`, `settings.py`, `zipcheck.py`, `aging.py`, `money.py`, `synthmap.py`, `files.py`, `notice.py`, `mutate.py`, `pac.py`, `roundtrip.py`, `output.py`, `tools/`, `benchmarks/planted.py`, `proof/`, `scripts/` and the .NET test project)
 
 TypeScript (`component/AgingBuckets/`, `strict` on, no `any`):
 
@@ -146,6 +146,7 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 - `settings.py` (built): `def build_settings(solution_root: Path) -> dict[str, object]`, which raises `SettingsError` for a solution folder it cannot read; `def check_settings(settings: Mapping[str, object], solution_root: Path) -> list[Finding]`; `def check_settings_file(path: Path, solution_root: Path) -> list[Finding]`. Here `solution_root` is the `solution/src` folder.
 - `files.py` (built): `def replace_file(root: Path, file: str, data: bytes) -> None`, which replaces an existing regular file under `root` in one step and refuses a linked folder on the way to it. `notice.py` (built) holds the license notice and the version pattern.
 - `pac.py` (built): `def run_pac(args: Sequence[str], repo_root: Path) -> str`, which runs the pinned CLI with telemetry opt-outs set. `roundtrip.py` (built): `def round_trip(repo_root: Path, source: Path, work: Path) -> list[str]`.
+- `output.py` (built): `printable`, `quiet` and `run_cli`, which escape printed text and end a command without a traceback when its output pipe is closed (`tests/test_output.py`).
 - `mutate.py` (built): `def plant(root: Path, seed: int) -> list[Planted]`, which copies `solution/src`, the settings file and `connector/` of a repo root (without regular files named `.DS_Store`; a folder with that name is copied and a link is refused) to a temp folder once for each defect and changes one file in each copy. It raises `MutateError` and removes its folder when it cannot, or when an edit changes nothing.
 - `benchmarks/planted.py` (built, not part of the package): runs the baseline and the validators on those copies and writes or checks the numbers in docs/benchmark.md.
 - `proof/` (built; never run against an environment): `run.py` with `def main(argv: Sequence[str], env: Mapping[str, str] | None = None, runner: Runner | None = None, root: Path = ROOT, say: Callable[[str], None] = print) -> int`; `config.py` with `check_url`, `load_config` and the redactor; `runner.py` with the real and the dry runner. `ledgerpower.proof` holds the only code that signs in or sends a request outside the machine.
@@ -226,7 +227,7 @@ Two measured numbers, both stated with their limits.
 1. Planted defects (`make bench`): one labeled defect per copy of the solution (a dangling `runAfter`, a missing connection reference, an unknown column, a role with too much privilege, a missing `x-ms-summary`, and so on). Most defects were chosen by us to match a rule, so the result is rule coverage. Two follow the cause given on a troubleshooting page for a solution import error; no rule was added or changed for those pages. Baseline: well formed XML and JSON plus a successful pack with the pinned CLI. Candidate: the validators. Reported: defects found out of defects planted for each, and findings on the clean solution (must be zero). It does not show what an import would catch. Results in docs/benchmark.md.
 2. Age buckets (`make node-bench`): `buildBuckets` against a filter per bucket on 1 thousand, 10 thousand and 100 thousand synthetic rows, median of 5 runs, plus the production bundle size in bytes. The check repeats the totals and the size. The times are a record of one run and are not checked.
 
-No speed claim is made about the service. docs/benchmark.md prints the machine line and the exact commands. `make readme` (`scripts/reproduce_readme.py --check`) computes the numbers in the prose of the README again and reports a number it has no check for; code blocks, code spans and link addresses are not read.
+No speed claim is made about the service. docs/benchmark.md prints the machine line and the exact commands. `make readme` (`scripts/reproduce_readme.py --check`) computes the numbers in the prose of the README again and reports a number in digits that it has no check for; code blocks, code spans, link addresses, ADR labels, image sizes and list numbers are not read.
 
 ## Demo (built)
 

@@ -24,6 +24,7 @@ ENV = {
 }
 SENSITIVE = (HOST, "contoso-test", TENANT, APP, SECRET, API_KEY, TOKEN, PERSON)
 NEW_CONNECTOR = "00000000-0000-0000-0000-0000000000c1"
+KEYS = {"tzk_vendors": "tzk_vendorid", "tzk_invoices": "tzk_invoiceid"}
 
 
 class Fake(DryRunner):
@@ -48,6 +49,7 @@ class Fake(DryRunner):
         self.written: dict[str, str] = {}
         self.saved: dict[str, str] = {}
         self.removed: list[Path] = []
+        self.made: list[str] = []
 
     def tick(self, event: str) -> None:
         self.events.append(event)
@@ -77,6 +79,9 @@ class Fake(DryRunner):
     def request(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
     ) -> Reply:
+        table = url.rsplit("/", 1)[-1]
+        if method == "POST" and table in KEYS and body is not None:
+            self.made.append(f"{table}({json.loads(body)[KEYS[table]]})")
         self.tick(f"{method} {url}")
         if "login.microsoftonline.com" in url:
             return Reply(200, json.dumps({"access_token": TOKEN}).encode())

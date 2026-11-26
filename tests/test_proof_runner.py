@@ -22,6 +22,19 @@ def exact(message: str) -> str:
     return f"^{re.escape(message)}$"
 
 
+def test_only_the_proof_runner_can_send_requests() -> None:
+    source = Path(__file__).resolve().parent.parent / "src" / "ledgerpower"
+    wanted = re.compile(
+        r"(?m)^\s*(import|from) (urllib\.request|http\.client|requests|httpx)\b"
+    )
+    found = [
+        path.relative_to(source).as_posix()
+        for path in sorted(source.rglob("*.py"))
+        if wanted.search(path.read_text(encoding="utf-8"))
+    ]
+    assert found == ["proof/runner.py"]
+
+
 def test_children_never_get_the_proof_variables() -> None:
     env = child_env(
         {"LEDGERPOWER_CLIENT_SECRET": "x", "ledgerpower_api_key": "y", "PATH": "p"}
@@ -109,7 +122,7 @@ def test_request_over_a_fake_opener(
 
 
 def test_redirects_are_not_followed(tmp_path: Path) -> None:
-    handlers = RealRunner(tmp_path).opener.handlers  # type: ignore[attr-defined]
+    handlers = vars(RealRunner(tmp_path).opener)["handlers"]
     found = [h for h in handlers if isinstance(h, urllib.request.HTTPRedirectHandler)]
     assert [type(h) for h in found] == [NoRedirect]
     request = urllib.request.Request("https://a.example/")
@@ -134,8 +147,11 @@ def test_file_actions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert not folder.exists()
     runner.save(tmp_path / "evidence" / "t", {"r.json": "{}"})
     assert (tmp_path / "evidence" / "t" / "r.json").read_text("utf-8") == "{}"
-    with pytest.raises(FileExistsError, match="File exists"):
-        runner.save(tmp_path / "evidence" / "t", {})
+    taken = tmp_path / "evidence" / "t"
+    with pytest.raises(
+        FileExistsError, match=exact(f"[Errno 17] File exists: '{taken}'")
+    ):
+        runner.save(taken, {})
     (tmp_path / "ap_invoices.csv").write_text(
         "invoice_id,invoice_date,due_date,amount_cents\nA,2025-01-01,2025-02-01,1\n",
         encoding="utf-8",

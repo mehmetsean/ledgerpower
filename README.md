@@ -50,7 +50,7 @@ The first prints every command the proof script would run, with sample values, a
 - `buildBuckets` and a filter per bucket give the same totals on 1000, 10000 and 100000 synthetic rows. Times are recorded in [docs/benchmark.md](docs/benchmark.md) and are not checked again.
 - In the synthetic data (seed 42), 23 invoices are open on 2025-06-30, with a total of 70,353.22 USD.
 
-`make readme` computes the numbers in this README again and fails on a difference or on a number it has no check for (code blocks, code spans and link addresses are not read).
+`make readme` computes the numbers in this README again and fails on a difference or on a number in digits that it has no check for (code blocks, code spans, link addresses, ADR labels, image sizes and list numbers are not read).
 
 ## How to check
 
@@ -58,7 +58,7 @@ The first prints every command the proof script would run, with sample values, a
 2. Run `make setup`. It needs network access to nuget.org, PyPI, the npm registry and GitHub.
 3. Run `make check`.
 
-`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran on one macOS laptop. CI on a hosted runner starts when the repository is public; that branch of the workflow has not run yet.
+`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran on one macOS laptop. The setup steps of the workflow for a public repository have not run yet.
 
 ## Design
 

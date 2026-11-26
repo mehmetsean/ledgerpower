@@ -12,6 +12,7 @@ from ledgerpower.aging import Bucket, build_buckets
 from ledgerpower.flowcheck import to_mermaid
 from ledgerpower.flowsim import ActionResult, FlowError, RunTrace, run
 from ledgerpower.notice import NOTICE
+from ledgerpower.output import run_cli
 from ledgerpower.pac import clean
 from ledgerpower.synthmap import (
     SynthError,
@@ -356,7 +357,7 @@ def written(inputs: object) -> str:
     if not isinstance(found, dict):
         return "nothing"
     items = [f"{k[5:]} = {v}" for k, v in found.items() if k.startswith("item/")]
-    return "; ".join(items) or "approval request sent to the approver"
+    return "; ".join(items) or "an approval request (simulated, nothing is sent)"
 
 
 def build_run_page(data: Path) -> str:
@@ -480,4 +481,4 @@ def main(argv: Sequence[str] | None = None) -> int:
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    sys.exit(run_cli(lambda: main()))

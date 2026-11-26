@@ -1,5 +1,6 @@
 import re
 import shutil
+import subprocess
 from pathlib import Path
 
 import pytest
@@ -48,6 +49,7 @@ def test_file_claims_by_hand() -> None:
     assert "4 Power Fx formulas" in found
     assert "into 5 age groups" in found
     assert "Node 22.12 or later" in found
+    assert "Swagger 2.0" in found
 
 
 def test_readme_holds_every_quick_claim_and_no_other_number(synth_dir: Path) -> None:
@@ -104,6 +106,42 @@ def test_main_passes_and_fails(
     assert main([], ROOT) == 2
 
 
+@pytest.mark.parametrize(
+    ("error", "shown"),
+    [
+        (ValueError("bad\x1b"), "ValueError: bad\\x1b"),
+        (KeyError("sdk"), "KeyError: 'sdk'"),
+        (
+            subprocess.TimeoutExpired("node", 600),
+            "TimeoutExpired: Command 'node' timed out after 600 seconds",
+        ),
+    ],
+)
+def test_a_failed_measure_is_one_line(
+    capsys: pytest.CaptureFixture[str], error: Exception, shown: str
+) -> None:
+    def fail(root: Path) -> list[str]:
+        raise error
+
+    assert main(["--check"], ROOT, fail) == 1
+    assert capsys.readouterr().out == f"{shown}\n"
+
+
+def test_benchmark_text_names_the_values_of_the_script() -> None:
+    script = (ROOT / "component" / "bench" / "run.mjs").read_text(encoding="utf-8")
+    doc = (ROOT / "docs" / "benchmark.md").read_text(encoding="utf-8")
+    assert 'const AS_OF = "2025-06-30";' in script
+    assert "const SIZES = [1000, 10000, 100000];" in script
+    assert "const RUNS = 5;" in script
+    assert "with the as-of date 2025-06-30." in doc
+    assert "Each time is the median of 5 runs" in doc
+    assert re.findall(r"(?m)^\| (\d+) \| \d+ \| yes \|$", doc) == [
+        "1000",
+        "10000",
+        "100000",
+    ]
+
+
 def copy_root(target: Path) -> Path:
     for name in (".nvmrc", "pyproject.toml", "component/vitest.config.mts"):
         (target / name).parent.mkdir(parents=True, exist_ok=True)
@@ -114,6 +152,7 @@ def copy_root(target: Path) -> Path:
         target / "solution" / "deployment-settings.json",
     )
     shutil.copy(ROOT / "global.json", target / "global.json")
+    shutil.copytree(ROOT / "connector", target / "connector")
     return target
 
 
@@ -144,8 +183,6 @@ def test_bundle_claims_read_the_benchmark(
     output: str,
     message: str,
 ) -> None:
-    import subprocess
-
     def fake(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess([], code, output, "")
 
@@ -169,7 +206,6 @@ def test_bundle_claims_read_the_benchmark(
 def test_quickstart_commands_run_with_no_installed_package(command: str) -> None:
     import os
     import shlex
-    import subprocess
     import sys
 
     words = shlex.split(command)
