@@ -9,17 +9,31 @@ import pytest
 from tools.build_demo import (
     AS_OF,
     DEFAULT_OUT,
+    LABELS,
     build_page,
+    build_run_page,
     format_cents,
+    invoice_rows,
     main,
     open_rows,
+    script_text,
     section,
+    simulated_run,
+    status_rows,
     write_page,
 )
 
 from ledgerpower.aging import Bucket
 from ledgerpower.money import MAX_CENTS
 from ledgerpower.synthmap import SynthError
+
+FOLDER = DEFAULT_OUT.parent
+BUNDLE_TEXT = "var Tzk = {};"
+
+
+def committed_bundle() -> str:
+    page = DEFAULT_OUT.read_text(encoding="utf-8")
+    return page.split("<script>\n")[1].split("\n</script>")[0]
 
 
 def exact(message: str) -> str:
@@ -228,43 +242,129 @@ def test_section_with_no_invoices_has_no_bars() -> None:
     assert text.count('style="width:0%"') == 5
 
 
+def pages(data: Path) -> list[str]:
+    return [build_page(data, committed_bundle()), build_run_page(data)]
+
+
 def test_page_has_the_structure_a_reader_needs(synth_dir: Path) -> None:
-    page = build_page(synth_dir)
+    page = build_page(synth_dir, BUNDLE_TEXT)
     assert page.startswith("<!DOCTYPE html>\n")
-    assert '<html lang="en">' in page
-    assert (
-        '<meta name="viewport" content="width=device-width, initial-scale=1">' in page
+    assert page.count("<table>") == len(AS_OF) + 1 == 5
+    assert page.count("<caption>") == 5
+    assert page.count('<th scope="row"') == 20 + len(status_rows(local_limits()))
+    assert '<label for="asof">' in page and '<input type="date" id="asof"' in page
+    assert '<div id="component"></div>' in page
+    assert '<svg class="flow"' in page and 'role="img"' in page
+
+
+def test_both_pages_share_the_frame(synth_dir: Path) -> None:
+    for page in pages(synth_dir):
+        assert '<html lang="en">' in page
+        assert (
+            '<meta name="viewport" content="width=device-width, initial-scale=1">'
+            in page
+        )
+        assert page.count("<h1>") == 1
+        assert "synthetic data" in page.lower()
+        assert "Decision support only." in page
+        assert "All rights reserved." in page
+        assert "Not affiliated with Microsoft." in page
+        assert "prefers-reduced-motion: reduce" in page
+        assert "default-src 'none'" in page
+        assert "connect-src" not in page
+
+
+def test_pages_load_nothing_from_outside(synth_dir: Path) -> None:
+    for page in pages(synth_dir):
+        for word in ("<img", "<iframe", "src=", "@import", "url("):
+            assert word not in page.replace(committed_bundle(), "")
+        links = re.findall(r'href="([^"]*)"', page)
+        assert set(links) <= {"data:,", "index.html", "run.html"}
+        assert page.count("<link") == 1
+        urls = re.findall(r"https?://[^\s<\"]+", page)
+        assert urls == ["https://www.linkedin.com/in/mstuzunkan"]
+    for word in ("fetch(", "XMLHttpRequest", "WebSocket", "sendBeacon", "import("):
+        assert word not in pages(synth_dir)[0]
+
+
+def test_the_run_page_is_labeled_and_has_no_script(synth_dir: Path) -> None:
+    page = build_run_page(synth_dir)
+    assert page.count("simulated locally, not a flow run") == 2
+    assert "<script" not in page
+    assert '<a href="index.html">' in page
+
+
+def test_the_simulated_invoice_is_above_the_threshold(synth_dir: Path) -> None:
+    name, cents, trace = simulated_run(synth_dir)
+    rows = {r[0]: r[3] for r in invoice_rows(synth_dir)}
+    assert rows[name] == cents >= 100_000
+    assert trace.fired
+    got = [(s.name, s.status) for s in trace.steps]
+    assert got == [
+        ("Mark_pending", "Succeeded"),
+        ("Wait_for_approval", "Succeeded"),
+        ("Decision", "Succeeded"),
+        ("Update_invoice_status", "Succeeded"),
+        ("Record_decision", "Succeeded"),
+        ("Reopen_invoice", "Skipped"),
+        ("Record_failure", "Skipped"),
+    ]
+    page = build_run_page(synth_dir)
+    assert "tzk_status = 512900002" in page
+    assert "tzk_decision = 512900000" in page
+
+
+def test_no_invoice_above_the_threshold_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "ap_invoices.csv").write_text(
+        "invoice_id,amount_cents,created_by\nA,99999,AP_CLERK_1\n", encoding="utf-8"
     )
-    assert page.count("<h1>") == 1
-    assert page.count("<table>") == len(AS_OF) == 4
-    assert page.count("<caption>") == 4
-    assert page.count('<th scope="col"') == 12
-    assert page.count('<th scope="row"') == 20
-    assert "synthetic" in page.lower()
-    assert "Decision support only." in page
-    assert "All rights reserved." in page
+    with pytest.raises(SynthError, match=exact("no invoice reaches the threshold")):
+        simulated_run(tmp_path)
 
 
-def test_page_loads_nothing_and_runs_nothing(synth_dir: Path) -> None:
-    page = build_page(synth_dir)
-    for word in (
-        "<script",
-        "<link",
-        "<img",
-        "<iframe",
-        "src=",
-        "href=",
-        "@import",
-        "url(",
-    ):
-        assert word not in page
-    urls = re.findall(r"https?://[^\s<]+", page)
-    assert urls == ["https://www.linkedin.com/in/mstuzunkan"]
+def local_limits() -> str:
+    return (FOLDER.parent / "docs" / "local-limits.md").read_text(encoding="utf-8")
+
+
+def test_status_rows_by_hand() -> None:
+    text = (
+        "## Parts of the solution\n\n| Part | Built | Local status | Checked |\n"
+        "| --- | --- | --- | --- |\n| A | yes | Ran locally here | x |\n"
+        "| B | no | Written, not run yet | y |\n\n## Next\n| C | yes | no | z |\n"
+    )
+    assert status_rows(text) == [("A", LABELS[0]), ("B", LABELS[2])]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "",
+        "## Parts of the solution\n| A | yes | Never run | x |\n",
+        "## Parts of the solution\n| A | yes |\n",
+    ],
+)
+def test_a_bad_status_table_is_an_error(text: str) -> None:
+    with pytest.raises(SynthError):
+        status_rows(text)
+
+
+@pytest.mark.parametrize("text", ["a</script>b", "a</SCRIPT >", "<!--"])
+def test_a_script_cannot_end_its_element(text: str) -> None:
+    with pytest.raises(SynthError, match="would end its element"):
+        script_text(text)
+
+
+def test_embedded_rows_cannot_end_their_element(tmp_path: Path) -> None:
+    data = folder(tmp_path, "</script><b>,2025-01-01,2025-02-01,1\n", "")
+    page = build_page(data, BUNDLE_TEXT)
+    assert "</script><b>" not in page
+    assert "\\u003c/script>\\u003cb>" in page
 
 
 def page_counts(page: str) -> list[list[int]]:
     result = []
-    for block in page.split("<section>")[1:]:
+    for block in page.split("<section>\n<h2>As of ")[1:]:
+        block = block.split("</section>")[0]
         counts = re.findall(r'<td class="num">(\d+)</td>', block)
         assert len(counts) == 5
         result.append([int(c) for c in counts])
@@ -299,7 +399,7 @@ def naive_counts(data: Path, as_of: date) -> list[int]:
 
 
 def test_page_counts_match_a_plain_loop_over_the_files(synth_dir: Path) -> None:
-    page = build_page(synth_dir)
+    page = build_page(synth_dir, BUNDLE_TEXT)
     got = page_counts(page)
     want = [naive_counts(synth_dir, d) for d in AS_OF]
     assert got == want
@@ -307,19 +407,50 @@ def test_page_counts_match_a_plain_loop_over_the_files(synth_dir: Path) -> None:
     assert any(sum(c[1:]) > 0 for c in got)
 
 
-def test_committed_page_equals_a_fresh_run(synth_dir: Path, tmp_path: Path) -> None:
-    out = tmp_path / "index.html"
-    assert main(["--data", str(synth_dir), "--out", str(out)]) == 0
-    assert out.read_bytes() == DEFAULT_OUT.read_bytes()
+def fresh(folder: Path, extra: list[str]) -> Path:
+    bundle = folder / "bundle.js"
+    bundle.write_text(committed_bundle(), encoding="utf-8")
+    out = folder / "demo"
+    assert main(["--out", str(out), "--bundle", str(bundle), *extra]) == 0
+    return out
+
+
+def test_committed_pages_equal_a_fresh_run(synth_dir: Path, tmp_path: Path) -> None:
+    out = fresh(tmp_path, ["--data", str(synth_dir)])
+    for name in ("index.html", "run.html"):
+        assert (out / name).read_bytes() == (FOLDER / name).read_bytes()
 
 
 def test_default_run_generates_its_own_data(tmp_path: Path) -> None:
     from tests.conftest import need_synthbiz
 
     need_synthbiz()
-    out = tmp_path / "index.html"
-    assert main(["--out", str(out)]) == 0
-    assert out.read_bytes() == DEFAULT_OUT.read_bytes()
+    out = fresh(tmp_path, [])
+    for name in ("index.html", "run.html"):
+        assert (out / name).read_bytes() == (FOLDER / name).read_bytes()
+
+
+def test_check_mode_names_the_old_page(
+    synth_dir: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = fresh(tmp_path, ["--data", str(synth_dir)])
+    args = ["--out", str(out), "--bundle", str(tmp_path / "bundle.js")]
+    args += ["--data", str(synth_dir), "--check"]
+    assert main(args) == 0
+    (out / "run.html").write_text("old", encoding="utf-8")
+    capsys.readouterr()
+    assert main(args) == 1
+    assert capsys.readouterr().out == "Out of date: run.html; run make demo\n"
+    assert (out / "run.html").read_text(encoding="utf-8") == "old"
+
+
+def test_a_missing_bundle_is_a_clean_error(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    assert main(["--bundle", str(tmp_path / "none.js"), "--out", str(tmp_path)]) == 1
+    assert capsys.readouterr().out == (
+        "Error: no component bundle; run make node-build\n"
+    )
 
 
 def test_write_replaces_a_file_and_leaves_no_temp_file(tmp_path: Path) -> None:
@@ -386,11 +517,12 @@ def test_unwritable_folder_is_a_clean_error(tmp_path: Path) -> None:
 def test_main_reports_a_missing_data_folder(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    assert (
-        main(["--data", str(tmp_path / "none"), "--out", str(tmp_path / "a.html")]) == 1
-    )
+    bundle = tmp_path / "b.js"
+    bundle.write_text("x", encoding="utf-8")
+    args = ["--data", str(tmp_path / "none"), "--out", str(tmp_path / "demo")]
+    assert main([*args, "--bundle", str(bundle)]) == 1
     assert capsys.readouterr().out == "Error: ap_invoices.csv: cannot open the file\n"
-    assert not (tmp_path / "a.html").exists()
+    assert not (tmp_path / "demo").exists()
 
 
 def test_partial_and_repeated_payments_close_an_invoice(tmp_path: Path) -> None:
@@ -408,7 +540,7 @@ def test_partial_and_repeated_payments_close_an_invoice(tmp_path: Path) -> None:
 
 
 def test_page_says_that_partial_payments_are_not_modeled(synth_dir: Path) -> None:
-    page = build_page(synth_dir)
+    page = build_page(synth_dir, BUNDLE_TEXT)
     rule = (
         "An invoice counts as open on a date when it is dated on or before that date "
         "and has no payment dated on or before it. "
@@ -427,7 +559,7 @@ def test_page_names_the_data_tag_that_data_md_pins(synth_dir: Path) -> None:
     assert f"--seed {SYNTH_SEED} --months {SYNTH_MONTHS}" in data_md
     assert (
         f"synthbiz {SYNTH_TAG} (seed {SYNTH_SEED}, {SYNTH_MONTHS} months"
-        in build_page(synth_dir)
+        in build_page(synth_dir, BUNDLE_TEXT)
     )
 
 
@@ -445,8 +577,10 @@ def test_no_temp_folder_is_a_clean_error(
     capsys: pytest.CaptureFixture[str],
 ) -> None:
     pytest.importorskip("synthbiz")
-    out = tmp_path / "page.html"
+    out = tmp_path / "demo"
+    bundle = tmp_path / "b.js"
+    bundle.write_text("x", encoding="utf-8")
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "none"))
-    assert main(["--out", str(out)]) == 1
+    assert main(["--out", str(out), "--bundle", str(bundle)]) == 1
     assert capsys.readouterr().out == "Error: cannot use a temp folder\n"
     assert not out.exists()

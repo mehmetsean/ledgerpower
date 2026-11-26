@@ -2,8 +2,10 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data:; base-uri 'none'; form-action 'none'">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>ledgerpower: open invoices by age (synthetic data)</title>
+<link rel="icon" href="data:,">
 <style>
 :root {
   color-scheme: light dark;
@@ -63,14 +65,39 @@ th[scope="row"] { text-align: left; font-weight: 400; }
   background: var(--color-bar);
   border-radius: 0.25rem;
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+a { color: var(--color-bar); }
+:focus-visible { outline: 3px solid var(--color-bar); outline-offset: 2px; }
+input { font: inherit; padding: var(--space-2); max-width: 100%; }
+label { display: block; font-weight: 600; margin-bottom: var(--space-2); }
+.flow { display: block; width: 100%; max-width: 22rem; margin: 0 auto; }
+.flow .box { fill: var(--color-surface); stroke: var(--color-border); }
+.flow .line { fill: none; stroke: var(--color-border); stroke-width: 2; }
+.flow text { fill: var(--color-text); text-anchor: middle; }
+.flow .name { font-size: 14px; font-weight: 600; }
+.flow .after { font-size: 11px; fill: var(--color-muted); }
+code { overflow-wrap: anywhere; }
+th code { overflow-wrap: break-word; }
+thead th { text-align: left; }
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}
 </style>
 </head>
 <body>
 <main>
 <h1>Open invoices by age</h1>
-<p class="note">Synthetic data from synthbiz v0.3.0 (seed 42, 12 months, small size). No real company, vendor or person is shown.</p>
-<p class="note">The five age groups use the same edges as the AgingBuckets component: not yet due, 1 to 30, 31 to 60, 61 to 90 and over 90 days late. The totals on this page are computed by a Python version of that logic that is checked against the same case file. The built component is not mounted on this page. An invoice counts as open on a date when it is dated on or before that date and has no payment dated on or before it. A payment closes the invoice whatever its amount, so partial and repeated payments are not modeled.</p>
+<p class="note">Synthetic data from synthbiz v0.3.0 (seed 42, 12 months, small size). No real company, vendor or person is shown. Nothing here ran in Power Platform.</p>
+<p><a href="run.html">A simulated run of the approval flow</a></p>
+<section>
+<h2>The built component</h2>
+<p class="note">This table is drawn by the built AgingBuckets bundle, mounted on this page with a fake context. A fake context is not a Power Platform app.</p>
+<label for="asof">As-of date</label>
+<input type="date" id="asof" value="2025-06-30" min="2025-01-02" max="2025-12-31">
+<p id="shown" role="status">This part needs JavaScript.</p>
+<div id="component"></div>
+</section>
+<h2>The same totals computed in Python</h2>
+<p class="note">A Python version of the bucket logic computed these four dates. A test compares them with what the component draws. An invoice counts as open on a date when it is dated on or before that date and has no payment dated on or before it. A payment closes the invoice whatever its amount, so partial and repeated payments are not modeled.</p>
 <section>
 <h2>As of 2025-03-31</h2>
 <table>
@@ -127,8 +154,148 @@ th[scope="row"] { text-align: left; font-weight: 400; }
 </tbody>
 </table>
 </section>
+<section>
+<h2>The approval flow file</h2>
+<p class="note">Drawn from the Mermaid text of the flow file. The flow was never imported or run.</p>
+<svg class="flow" viewBox="0 0 340 600" role="img" aria-labelledby="flow-title flow-desc">
+<title id="flow-title">Steps of the approval flow file</title>
+<desc id="flow-desc">When_an_invoice_is_created (trigger). Mark_pending (starts the run). Wait_for_approval (after Mark_pending: Succeeded). Decision (after Wait_for_approval: Succeeded, TimedOut). Update_invoice_status (after Decision: Succeeded). Record_decision (after Update_invoice_status: Succeeded). Reopen_invoice (after Record_decision: Failed, Skipped, TimedOut). Record_failure (after Reopen_invoice: Succeeded, Failed, TimedOut).</desc>
+<rect class="box" x="2" y="2" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="22">When_an_invoice_is_created</text>
+<text class="after" x="170" y="40">trigger</text>
+<path class="line" d="M170 52V78M165 71L170 78L175 71"/>
+<rect class="box" x="2" y="80" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="100">Mark_pending</text>
+<text class="after" x="170" y="118">starts the run</text>
+<path class="line" d="M170 130V156M165 149L170 156L175 149"/>
+<rect class="box" x="2" y="158" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="178">Wait_for_approval</text>
+<text class="after" x="170" y="196">after Mark_pending: Succeeded</text>
+<path class="line" d="M170 208V234M165 227L170 234L175 227"/>
+<rect class="box" x="2" y="236" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="256">Decision</text>
+<text class="after" x="170" y="274">after Wait_for_approval: Succeeded, TimedOut</text>
+<path class="line" d="M170 286V312M165 305L170 312L175 305"/>
+<rect class="box" x="2" y="314" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="334">Update_invoice_status</text>
+<text class="after" x="170" y="352">after Decision: Succeeded</text>
+<path class="line" d="M170 364V390M165 383L170 390L175 383"/>
+<rect class="box" x="2" y="392" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="412">Record_decision</text>
+<text class="after" x="170" y="430">after Update_invoice_status: Succeeded</text>
+<path class="line" d="M170 442V468M165 461L170 468L175 461"/>
+<rect class="box" x="2" y="470" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="490">Reopen_invoice</text>
+<text class="after" x="170" y="508">after Record_decision: Failed, Skipped, TimedOut</text>
+<path class="line" d="M170 520V546M165 539L170 546L175 539"/>
+<rect class="box" x="2" y="548" width="336" height="50" rx="8"/>
+<text class="name" x="170" y="568">Record_failure</text>
+<text class="after" x="170" y="586">after Reopen_invoice: Succeeded, Failed, TimedOut</text>
+</svg>
+</section>
+<section>
+<h2>Status</h2>
+<table>
+<caption>What ran, what was only read, what never ran</caption>
+<thead><tr><th scope="col">Part</th><th scope="col">Label</th></tr></thead>
+<tbody>
+<tr><th scope="row">Solution pack and unpack</th><td>Ran locally</td></tr>
+<tr><th scope="row">Import, publish, dependency resolution, solution checker</th><td>Written, not run yet</td></tr>
+<tr><th scope="row">Component logic, rendering and manifest</th><td>Ran locally</td></tr>
+<tr><th scope="row">Component inside a model-driven or canvas app, real dataset paging and sorting</th><td>Written, not run yet</td></tr>
+<tr><th scope="row">Table, column, relationship and role files</th><td>Checked as text</td></tr>
+<tr><th scope="row">Model-driven app, site map and invoice view</th><td>Checked as text</td></tr>
+<tr><th scope="row">Packed zip that holds tables, roles, the app and the component</th><td>Ran locally</td></tr>
+<tr><th scope="row">Version stamping</th><td>Ran locally</td></tr>
+<tr><th scope="row">Planted defect benchmark</th><td>Ran locally</td></tr>
+<tr><th scope="row">Demo pages in demo/</th><td>Ran locally</td></tr>
+<tr><th scope="row">Proof script (src/ledgerpower/proof/)</th><td>Ran locally</td></tr>
+<tr><th scope="row">Role enforcement, row ownership, sharing</th><td>Written, not run yet</td></tr>
+<tr><th scope="row">Swagger 2.0 definition and connector properties file (connector/)</th><td>Checked as text</td></tr>
+<tr><th scope="row">Read-only API (src/ledgerpower/api/)</th><td>Ran locally</td></tr>
+<tr><th scope="row">Connector created in an environment, a real call</th><td>Written, not run yet</td></tr>
+<tr><th scope="row">Flow definition</th><td>Checked as text</td></tr>
+<tr><th scope="row">Flow run, approval email or Teams card, retries, throttling</th><td>Written, not run yet</td></tr>
+<tr><th scope="row">Power Fx formulas</th><td>Ran locally</td></tr>
+<tr><th scope="row">Formulas inside an app or a Dataverse formula column</th><td>Written, not run yet</td></tr>
+<tr><th scope="row">Environment variable definitions and connection references of the flow</th><td>Checked as text</td></tr>
+<tr><th scope="row">Deployment settings file (solution/deployment-settings.json)</th><td>Checked as text</td></tr>
+</tbody>
+</table>
+</section>
+<script type="application/json" id="rows">[["API-000011","2025-01-02","2025-02-16",73650,"2025-02-14"],["API-000165","2025-01-02","2025-02-16",52050,"2025-02-18"],["API-000004","2025-01-03","2025-02-17",437075,"2025-02-18"],["API-000166","2025-01-08","2025-02-22",52050,"2025-02-24"],["API-000002","2025-01-13","2025-02-27",252717,"2025-02-26"],["API-000153","2025-01-15","2025-02-14",300000,"2025-02-14"],["API-000167","2025-01-15","2025-03-01",52050,"2025-03-03"],["API-000168","2025-01-22","2025-03-08",52050,"2025-03-10"],["API-000009","2025-01-23","2025-03-09",392319,"2025-03-12"],["API-000012","2025-01-24","2025-03-10",294291,"2025-03-12"],["API-000008","2025-01-28","2025-03-14",75058,"2025-03-13"],["API-000006","2025-01-29","2025-02-28",87525,"2025-03-03"],["API-000169","2025-01-29","2025-03-15",52050,"2025-03-17"],["API-000003","2025-01-30","2025-03-01",143351,"2025-03-03"],["API-000001","2025-01-31","2025-03-17",384398,"2025-03-19"],["API-000005","2025-01-31","2025-03-02",352039,"2025-03-03"],["API-000007","2025-01-31","2025-03-02",236333,"2025-03-03"],["API-000010","2025-01-31","2025-03-17",414775,""],["API-000017","2025-02-05","2025-03-22",313673,"2025-03-24"],["API-000170","2025-02-05","2025-03-22",52050,"2025-03-24"],["API-000154","2025-02-06","2025-03-08",300000,"2025-03-10"],["API-000014","2025-02-12","2025-03-14",267370,"2025-03-11"],["API-000171","2025-02-12","2025-03-29",52050,"2025-03-31"],["API-000015","2025-02-13","2025-03-15",380214,"2025-03-13"],["API-000022","2025-02-14","2025-03-31",121743,"2025-03-31"],["API-000148","2025-02-14","2025-03-16",354868,"2025-03-05"],["API-000149","2025-02-14","2025-03-16",354868,"2025-03-06"],["API-000016","2025-02-18","2025-04-04",1499897,"2025-04-07"],["API-000019","2025-02-18","2025-04-04",1802665,"2025-04-07"],["API-000020","2025-02-19","2025-04-05",208738,"2025-04-07"],["API-000172","2025-02-19","2025-04-05",52050,"2025-04-07"],["API-000023","2025-02-21","2025-03-23",1199518,"2025-03-24"],["API-000013","2025-02-24","2025-04-10",54523,"2025-04-07"],["API-000173","2025-02-26","2025-04-12",52050,"2025-04-14"],["API-000021","2025-02-27","2025-03-29",69309,"2025-03-26"],["API-000024","2025-02-27","2025-04-13",377293,"2025-04-10"],["API-000018","2025-02-28","2025-04-14",122090,"2025-04-14"],["API-000174","2025-03-05","2025-04-19",52050,"2025-04-21"],["API-000032","2025-03-06","2025-04-05",436585,"2025-04-07"],["API-000033","2025-03-07","2025-04-06",308037,"2025-04-07"],["API-000036","2025-03-07","2025-04-21",95113,"2025-04-21"],["API-000028","2025-03-10","2025-04-09",15212,"2025-04-07"],["API-000034","2025-03-10","2025-04-09",409147,"2025-04-08"],["API-000030","2025-03-12","2025-04-11",119401,"2025-04-08"],["API-000145","2025-03-12","2025-04-26",93721,"2025-03-20"],["API-000175","2025-03-12","2025-04-26",52050,"2025-04-28"],["API-000035","2025-03-13","2025-04-12",1099215,"2025-04-11"],["API-000025","2025-03-19","2025-05-03",386607,""],["API-000155","2025-03-19","2025-04-18",300000,"2025-04-18"],["API-000176","2025-03-19","2025-05-03",52050,"2025-05-05"],["API-000029","2025-03-21","2025-04-20",283002,"2025-04-22"],["API-000031","2025-03-21","2025-04-20",316817,"2025-04-21"],["API-000027","2025-03-25","2025-04-24",186013,"2025-04-25"],["API-000026","2025-03-26","2025-05-10",51686,"2025-05-09"],["API-000177","2025-03-26","2025-05-10",52050,"2025-05-12"],["API-000178","2025-04-02","2025-05-17",52050,"2025-05-19"],["API-000037","2025-04-07","2025-05-07",310682,"2025-05-09"],["API-000179","2025-04-09","2025-05-24",52050,"2025-05-27"],["API-000048","2025-04-10","2025-05-25",180438,"2025-05-28"],["API-000040","2025-04-16","2025-05-16",51153,"2025-05-19"],["API-000180","2025-04-16","2025-05-31",52050,"2025-06-02"],["API-000039","2025-04-17","2025-06-01",1948323,"2025-06-03"],["API-000156","2025-04-17","2025-05-17",300000,"2025-05-19"],["API-000041","2025-04-18","2025-06-02",449481,"2025-06-02"],["API-000042","2025-04-21","2025-05-21",325627,"2025-05-27"],["API-000043","2025-04-21","2025-06-05",313765,"2025-06-02"],["API-000046","2025-04-21","2025-06-05",964721,"2025-06-04"],["API-000044","2025-04-22","2025-06-06",150451,"2025-06-09"],["API-000045","2025-04-23","2025-06-07",2010106,"2025-06-09"],["API-000181","2025-04-23","2025-06-07",52050,"2025-06-09"],["API-000047","2025-04-24","2025-06-08",406084,"2025-06-10"],["API-000038","2025-04-28","2025-06-12",100860,"2025-06-13"],["API-000182","2025-04-30","2025-06-14",52050,"2025-06-16"],["API-000146","2025-05-02","2025-06-01",178306,"2025-05-14"],["API-000147","2025-05-02","2025-06-01",178306,"2025-05-16"],["API-000051","2025-05-05","2025-06-19",428048,"2025-06-16"],["API-000058","2025-05-05","2025-06-19",75776,""],["API-000053","2025-05-06","2025-06-05",381861,"2025-06-06"],["API-000052","2025-05-07","2025-06-21",2162262,"2025-06-23"],["API-000183","2025-05-07","2025-06-21",52050,"2025-06-23"],["API-000057","2025-05-08","2025-06-22",274768,"2025-06-23"],["API-000049","2025-05-09","2025-06-23",57565,"2025-06-23"],["API-000060","2025-05-09","2025-06-08",166010,"2025-06-05"],["API-000055","2025-05-13","2025-06-27",106850,"2025-06-30"],["API-000157","2025-05-13","2025-06-12",300000,"2025-06-12"],["API-000184","2025-05-14","2025-06-28",52050,"2025-06-30"],["API-000050","2025-05-20","2025-06-19",261369,"2025-06-17"],["API-000185","2025-05-21","2025-07-05",52050,"2025-07-07"],["API-000059","2025-05-27","2025-06-26",113347,"2025-06-30"],["API-000056","2025-05-28","2025-06-27",272805,"2025-06-26"],["API-000186","2025-05-28","2025-07-12",52050,"2025-07-14"],["API-000054","2025-05-29","2025-07-13",400107,"2025-07-14"],["API-000062","2025-06-02","2025-07-02",358293,"2025-07-02"],["API-000061","2025-06-03","2025-07-03",324424,"2025-07-07"],["API-000072","2025-06-03","2025-07-03",32492,""],["API-000187","2025-06-04","2025-07-19",52050,"2025-07-21"],["API-000158","2025-06-05","2025-07-05",300000,"2025-07-07"],["API-000188","2025-06-11","2025-07-26",52050,"2025-07-28"],["API-000070","2025-06-13","2025-07-28",360101,"2025-07-25"],["API-000071","2025-06-13","2025-07-28",199717,"2025-07-28"],["API-000189","2025-06-18","2025-08-02",52050,"2025-08-04"],["API-000066","2025-06-20","2025-07-20",231033,"2025-07-18"],["API-000065","2025-06-23","2025-07-23",30176,"2025-07-28"],["API-000069","2025-06-23","2025-07-23",216690,"2025-07-21"],["API-000067","2025-06-24","2025-07-24",349445,"2025-07-23"],["API-000190","2025-06-25","2025-08-09",52050,"2025-08-11"],["API-000068","2025-06-26","2025-07-26",2482302,"2025-07-25"],["API-000063","2025-06-30","2025-07-30",187262,"2025-08-01"],["API-000064","2025-06-30","2025-08-14",373822,"2025-08-18"],["API-000079","2025-07-01","2025-07-31",81457,"2025-07-28"],["API-000191","2025-07-02","2025-08-16",52050,"2025-08-18"],["API-000082","2025-07-03","2025-08-02",346914,"2025-08-04"],["API-000083","2025-07-07","2025-08-21",356267,"2025-08-21"],["API-000078","2025-07-08","2025-08-07",72633,"2025-08-04"],["API-000192","2025-07-09","2025-08-23",52050,"2025-08-25"],["API-000075","2025-07-10","2025-08-24",447113,"2025-08-26"],["API-000077","2025-07-11","2025-08-25",428476,""],["API-000076","2025-07-16","2025-08-30",427603,"2025-09-02"],["API-000193","2025-07-16","2025-08-30",52050,"2025-09-02"],["API-000080","2025-07-17","2025-08-31",131155,"2025-09-02"],["API-000159","2025-07-17","2025-08-16",300000,"2025-08-18"],["API-000073","2025-07-21","2025-09-04",337779,"2025-09-02"],["API-000074","2025-07-22","2025-09-05",67090,"2025-09-08"],["API-000084","2025-07-22","2025-08-21",64852,"2025-08-20"],["API-000081","2025-07-23","2025-08-22",71603,"2025-08-19"],["API-000194","2025-07-23","2025-09-06",52050,"2025-09-08"],["API-000195","2025-07-30","2025-09-13",52050,"2025-09-15"],["API-000089","2025-08-01","2025-08-31",107114,"2025-09-02"],["API-000196","2025-08-06","2025-09-20",52050,"2025-09-22"],["API-000096","2025-08-07","2025-09-06",1427377,"2025-09-08"],["API-000093","2025-08-12","2025-09-26",55044,"2025-09-29"],["API-000086","2025-08-13","2025-09-12",269626,"2025-09-11"],["API-000197","2025-08-13","2025-09-27",52050,"2025-09-29"],["API-000091","2025-08-14","2025-09-28",185272,"2025-09-29"],["API-000085","2025-08-18","2025-09-17",422285,"2025-09-15"],["API-000090","2025-08-19","2025-10-03",256043,"2025-10-06"],["API-000087","2025-08-20","2025-10-04",370722,"2025-10-06"],["API-000092","2025-08-20","2025-10-04",323738,"2025-10-01"],["API-000198","2025-08-20","2025-10-04",52050,"2025-10-06"],["API-000160","2025-08-27","2025-09-26",300000,"2025-09-26"],["API-000199","2025-08-27","2025-10-11",52050,"2025-10-14"],["API-000088","2025-08-28","2025-10-12",1132122,"2025-10-15"],["API-000094","2025-08-29","2025-09-28",91778,"2025-09-26"],["API-000095","2025-08-29","2025-09-28",310559,"2025-09-29"],["API-000100","2025-09-03","2025-10-03",392270,"2025-10-06"],["API-000200","2025-09-03","2025-10-18",52050,"2025-10-20"],["API-000106","2025-09-05","2025-10-20",87141,"2025-10-23"],["API-000097","2025-09-08","2025-10-23",236986,"2025-10-22"],["API-000201","2025-09-10","2025-10-25",52050,"2025-10-27"],["API-000104","2025-09-12","2025-10-12",92253,"2025-10-10"],["API-000161","2025-09-12","2025-10-12",300000,"2025-10-14"],["API-000102","2025-09-15","2025-10-15",234498,"2025-10-20"],["API-000108","2025-09-15","2025-10-30",40034,"2025-11-03"],["API-000099","2025-09-16","2025-10-16",95872,"2025-10-20"],["API-000202","2025-09-17","2025-11-01",52050,"2025-11-03"],["API-000150","2025-09-18","2025-10-18",495226,""],["API-000151","2025-09-18","2025-10-18",465365,""],["API-000152","2025-09-18","2025-10-18",483709,""],["API-000105","2025-09-19","2025-11-03",211063,"2025-10-31"],["API-000107","2025-09-22","2025-11-06",24963,"2025-11-10"],["API-000098","2025-09-23","2025-11-07",87123,"2025-11-06"],["API-000203","2025-09-24","2025-11-08",52050,"2025-11-10"],["API-000101","2025-09-25","2025-11-09",438951,"2025-11-10"],["API-000103","2025-09-30","2025-10-30",305739,"2025-11-03"],["API-000114","2025-10-01","2025-10-31",370513,"2025-10-29"],["API-000204","2025-10-01","2025-11-15",52050,"2025-11-17"],["API-000111","2025-10-03","2025-11-02",1763436,"2025-11-03"],["API-000205","2025-10-08","2025-11-22",52050,"2025-11-24"],["API-000118","2025-10-09","2025-11-23",53824,"2025-11-25"],["API-000162","2025-10-09","2025-11-08",300000,"2025-11-10"],["API-000206","2025-10-15","2025-11-29",52050,"2025-12-01"],["API-000113","2025-10-17","2025-11-16",429962,"2025-11-18"],["API-000110","2025-10-20","2025-11-19",217713,"2025-11-19"],["API-000115","2025-10-20","2025-12-04",371024,"2025-12-03"],["API-000207","2025-10-22","2025-12-06",52050,"2025-12-08"],["API-000116","2025-10-24","2025-12-08",355556,"2025-12-05"],["API-000117","2025-10-24","2025-11-23",76740,"2025-11-25"],["API-000120","2025-10-24","2025-12-08",120371,"2025-12-11"],["API-000208","2025-10-29","2025-12-13",52050,"2025-12-15"],["API-000109","2025-10-30","2025-12-14",424385,"2025-12-15"],["API-000112","2025-10-31","2025-11-30",330947,"2025-12-02"],["API-000119","2025-10-31","2025-12-15",303356,"2025-12-18"],["API-000129","2025-11-03","2025-12-18",153659,"2025-12-17"],["API-000132","2025-11-04","2025-12-19",189609,"2025-12-19"],["API-000209","2025-11-05","2025-12-20",52050,"2025-12-22"],["API-000131","2025-11-06","2025-12-06",192778,"2025-12-04"],["API-000210","2025-11-12","2025-12-27",52050,"2025-12-29"],["API-000125","2025-11-13","2025-12-13",1108618,"2025-12-15"],["API-000163","2025-11-13","2025-12-13",300000,"2025-12-15"],["API-000126","2025-11-18","2026-01-02",276234,""],["API-000124","2025-11-19","2025-12-19",209269,"2025-12-17"],["API-000128","2025-11-19","2026-01-03",1537868,""],["API-000130","2025-11-19","2025-12-19",1557500,"2025-12-18"],["API-000211","2025-11-19","2026-01-03",52050,""],["API-000122","2025-11-24","2026-01-08",97879,""],["API-000123","2025-11-24","2026-01-08",90323,""],["API-000127","2025-11-25","2026-01-09",1324688,""],["API-000212","2025-11-26","2026-01-10",52050,""],["API-000121","2025-11-28","2025-12-28",173384,"2025-12-31"],["API-000213","2025-12-03","2026-01-17",52050,""],["API-000135","2025-12-09","2026-01-23",171499,""],["API-000214","2025-12-10","2026-01-24",52050,""],["API-000136","2025-12-12","2026-01-26",271378,""],["API-000134","2025-12-15","2026-01-29",392972,""],["API-000138","2025-12-16","2026-01-15",165801,""],["API-000215","2025-12-17","2026-01-31",52050,""],["API-000143","2025-12-18","2026-01-17",119572,""],["API-000142","2025-12-22","2026-02-05",87072,""],["API-000164","2025-12-22","2026-01-21",300000,""],["API-000137","2025-12-24","2026-01-23",315667,""],["API-000140","2025-12-24","2026-01-23",337792,""],["API-000216","2025-12-24","2026-02-07",52050,""],["API-000139","2025-12-30","2026-01-29",127190,""],["API-000144","2025-12-30","2026-02-13",61903,""],["API-000133","2025-12-31","2026-01-30",179496,""],["API-000141","2025-12-31","2026-02-14",42520,""],["API-000217","2025-12-31","2026-02-14",52050,""]]</script>
+<script>
+/*! For license information please see bundle.js.LICENSE.txt */
+var pcf_tools_652ac3f36e1e4bca82eb3c1dc44e6fad;(()=>{"use strict";const t={d:(e,n)=>{for(var r in n)t.o(n,r)&&!t.o(e,r)&&Object.defineProperty(e,r,{enumerable:!0,get:n[r]})},o:(t,e)=>Object.prototype.hasOwnProperty.call(t,e),r:t=>{Object.defineProperties(t,{[Symbol.toStringTag]:{value:"Module"},__esModule:{value:!0}})}};let e={};t.r(e),t.d(e,{AgingBuckets:()=>b});var n=["current","d1_30","d31_60","d61_90","d91_plus"],r={current:"Not yet due",d1_30:"1 to 30 days late",d31_60:"31 to 60 days late",d61_90:"61 to 90 days late",d91_plus:"Over 90 days late"},a=/^(\d{4})-(\d{2})-(\d{2})$/;function o(t){var e=a.exec(t);if(null===e)return null;var n=Number(e[1]),r=Number(e[2]),o=Number(e[3]),u=new Date(0);return u.setUTCFullYear(n,r-1,o),n>0&&u.getUTCFullYear()===n&&u.getUTCMonth()===r-1&&u.getUTCDate()===o?u.getTime():null}function u(t){return t<=0?"current":t<=30?"d1_30":t<=60?"d31_60":t<=90?"d61_90":"d91_plus"}function l(t,e){var n=o(t),r=o(e);if(null===n||null===r)throw new RangeError("date must be a real day written as YYYY-MM-DD");return Math.round((r-n)/864e5)}function c(t){return{key:t,label:r[t],count:0,totalCents:0}}function i(t,e){return function(t){if(Array.isArray(t))return t}(t)||function(t,e){var n=null==t?null:"undefined"!=typeof Symbol&&t[Symbol.iterator]||t["@@iterator"];if(null!=n){var r,a,o,u,l=[],c=!0,i=!1;try{if(o=(n=n.call(t)).next,0===e){if(Object(n)!==n)return;c=!1}else for(;!(c=(r=o.call(n)).done)&&(l.push(r.value),l.length!==e);c=!0);}catch(t){i=!0,a=t}finally{try{if(!c&&null!=n.return&&(u=n.return(),Object(u)!==u))return}finally{if(i)throw a}}return l}}(t,e)||function(t,e){if(t){if("string"==typeof t)return d(t,e);var n={}.toString.call(t).slice(8,-1);return"Object"===n&&t.constructor&&(n=t.constructor.name),"Map"===n||"Set"===n?Array.from(t):"Arguments"===n||/^(?:Ui|I)nt(?:8|16|32)(?:Clamped)?Array$/.test(n)?d(t,e):void 0}}(t,e)||function(){throw new TypeError("Invalid attempt to destructure non-iterable instance.\nIn order to be iterable, non-array objects must have a [Symbol.iterator]() method.")}()}function d(t,e){(null==e||e>t.length)&&(e=t.length);for(var n=0,r=Array(e);n<e;n++)r[n]=t[n];return r}var s=new Intl.NumberFormat("en-US",{maximumFractionDigits:0});function f(t,e,n){var r=document.createElement(t);return r.textContent=e,n&&(r.style.textAlign="right"),r}function p(t){var e,n,r,a,o,u=document.createElement("tr"),l=f("th",t.label,!1);return l.scope="row",u.append(l,f("td",String(t.count),!0),f("td",(n=(e=t.totalCents)<0?"-":"",r=Math.abs(e),a=s.format(Math.floor(r/100)),o=String(r%100).padStart(2,"0"),"".concat(n).concat(a,".").concat(o)),!0)),u}function v(t,e){var n=document.createElement("p");n.setAttribute("role","status"),n.textContent=e,t.replaceChildren(n)}var m={title:"Open invoices by age",bucket:"Age",count:"Invoices",total:"Amount",empty:"No open invoices.",skipped:"Rows skipped"};function g(t){var e=arguments.length>1&&void 0!==arguments[1]?arguments[1]:2;return String(t).padStart(e,"0")}function h(t){return"".concat(g(t.getFullYear(),4),"-").concat(g(t.getMonth()+1),"-").concat(g(t.getDate()))}function y(t){var e,n,r,a=(n=t.getValue("dueDate"),"string"==typeof(r=n instanceof Date?h(n):n)&&function(t){return null!==o(t)}(r)?r:null),u=t.getValue("amountCents");return null!==a&&"number"==typeof u&&Number.isSafeInteger(u)?{id:t.getRecordId(),vendor:String(null!==(e=t.getValue("vendor"))&&void 0!==e?e:""),dueDate:a,amountCents:u}:null}class b{constructor(){var t=arguments.length>0&&void 0!==arguments[0]?arguments[0]:()=>new Date;this.clock=t}init(t,e,n,r){this.container=r}updateView(t){if(void 0!==this.container){var e=t.parameters.invoices;if(e.loading)v(this.container,"Loading");else{if(e.paging.hasNextPage)return e.paging.loadNextPage(),void v(this.container,"Loading");var r=[],a=0;for(var o of e.sortedRecordIds){var d=e.records[o],s=void 0===d?null:y(d);null===s?a+=1:r.push(s)}var g=function(t,e){var r={current:c("current"),d1_30:c("d1_30"),d31_60:c("d31_60"),d61_90:c("d61_90"),d91_plus:c("d91_plus")};for(var a of t){var o=r[u(l(a.dueDate,e))];o.count+=1,o.totalCents+=a.amountCents}return n.map(t=>r[t])}(r,h(this.clock()));!function(t,e,n){var r=arguments.length>3&&void 0!==arguments[3]?arguments[3]:0;if(e.every(t=>0===t.count))v(t,n.empty);else{var a=document.createElement("table"),o=document.createElement("caption");o.textContent=n.title;var u=document.createElement("thead");u.appendChild(function(t){var e=document.createElement("tr");for(var n of[[t.bucket,!1],[t.count,!0],[t.total,!0]]){var r=i(n,2),a=f("th",r[0],r[1]);a.scope="col",e.appendChild(a)}return e}(n));var l=document.createElement("tbody");l.append(...e.map(p)),a.append(o,u,l),t.replaceChildren(a)}if(r>0){var c=document.createElement("p");c.textContent="".concat(n.skipped,": ").concat(r),t.appendChild(c)}}(this.container,g,m,a)}}}getOutputs(){return{}}destroy(){var t;null===(t=this.container)||void 0===t||t.replaceChildren(),this.container=void 0}}pcf_tools_652ac3f36e1e4bca82eb3c1dc44e6fad=e})();
+if (window.ComponentFramework && window.ComponentFramework.registerControl) {
+	ComponentFramework.registerControl('Tzk.AgingBuckets', pcf_tools_652ac3f36e1e4bca82eb3c1dc44e6fad.AgingBuckets);
+} else {
+	var Tzk = Tzk || {};
+	Tzk.AgingBuckets = pcf_tools_652ac3f36e1e4bca82eb3c1dc44e6fad.AgingBuckets;
+	pcf_tools_652ac3f36e1e4bca82eb3c1dc44e6fad = undefined;
+}
+</script>
+<script>
+(function () {
+  "use strict";
+  var rows = JSON.parse(document.getElementById("rows").textContent);
+  var picker = document.getElementById("asof");
+  var box = document.getElementById("component");
+  var note = document.getElementById("shown");
+  var day = "";
+  var control = new Tzk.AgingBuckets(function () {
+    var parts = day.split("-").map(Number);
+    var date = new Date(2000, 0, 1);
+    date.setFullYear(parts[0], parts[1] - 1, parts[2]);
+    return date;
+  });
+
+  function record(row) {
+    var values = { vendor: "", dueDate: row[2], amountCents: row[3] };
+    return {
+      getRecordId: function () { return row[0]; },
+      getValue: function (name) { return values[name]; }
+    };
+  }
+
+  function context(open) {
+    var records = {};
+    open.forEach(function (row) { records[row[0]] = record(row); });
+    return {
+      parameters: {
+        invoices: {
+          loading: false,
+          sortedRecordIds: open.map(function (row) { return row[0]; }),
+          records: records,
+          paging: { hasNextPage: false, loadNextPage: function () {} }
+        }
+      }
+    };
+  }
+
+  function show() {
+    day = picker.value;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
+      box.replaceChildren();
+      note.textContent = "Pick a date.";
+      return;
+    }
+    var open = rows.filter(function (row) {
+      return row[1] <= day && (row[4] === "" || row[4] > day);
+    });
+    control.updateView(context(open));
+    note.textContent = open.length + " open invoices on " + day + " (synthetic data).";
+  }
+
+  control.init({}, function () {}, {}, box);
+  picker.addEventListener("input", show);
+  picker.addEventListener("change", show);
+  show();
+})();
+</script>
 <p class="note">Decision support only. Not legal, tax, accounting or assurance advice. No guarantee of compliance. The approval example is an illustration on synthetic data, not a control design for any real company, and its output is an analysis.</p>
 <p class="note">All rights reserved. You may view the code and run it to evaluate it. Commercial use needs a paid license from Mehmet Tuzunkan: https://www.linkedin.com/in/mstuzunkan</p>
+<p class="note">Not affiliated with Microsoft.</p>
 </main>
 </body>
 </html>

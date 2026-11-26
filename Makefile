@@ -13,7 +13,7 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 NODE_DIR := component
 FX_DIR := powerfx/LedgerPower.Fx.Tests
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write demo node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write demo demo-check node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
@@ -78,7 +78,12 @@ fx:
 	dotnet test $(FX_DIR) -m:2 --no-restore --disable-build-servers
 
 demo:
-	$(VENV)/bin/python tools/build_demo.py
+	$(MAKE) node-build
+	$(VENV)/bin/python -m tools.build_demo
+
+demo-check:
+	$(MAKE) node-build
+	$(VENV)/bin/python -m tools.build_demo --check
 
 bench:
 	$(VENV)/bin/python -m benchmarks.planted --check
@@ -100,8 +105,8 @@ node-test:
 	cd $(NODE_DIR) && npm test
 
 node-build: node-telemetry
-	cd $(NODE_DIR) && npm run build
+	cd $(NODE_DIR) && npm run build -- --buildMode production
 	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
 	@echo bundle check ok
 
-check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build pack bench
+check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build demo-check pack bench
