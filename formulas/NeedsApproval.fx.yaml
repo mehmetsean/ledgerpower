@@ -29,5 +29,5 @@ cases:
     inputs: {amountCents: null, thresholdCents: 100000}
     expected: true
   - name: no threshold
-    inputs: {amountCents: 5, thresholdCents: null}
+    inputs: {amountCents: -1, thresholdCents: null}
     expected: true
