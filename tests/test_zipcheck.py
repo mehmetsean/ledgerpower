@@ -1,4 +1,5 @@
 import io
+import shutil
 import tempfile
 import xml.etree.ElementTree as ET
 import zipfile
@@ -25,6 +26,8 @@ FLOW_ENTRY = "Workflows/InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.jso
 FLOW_ID = "{912307ca-68ed-5833-842f-7f72c9b39b56}"
 VERSION = "0.1.0.0"
 CONTROL_VERSION = "0.1.0"
+VERSION_FILE = ROOT / "VERSION"
+ARGS = [str(SOURCE), str(MANIFEST), str(VERSION_FILE)]
 BUILT_MANIFEST = f'<manifest><control version="{CONTROL_VERSION}" /></manifest>'
 VARIABLES = ["tzk_approvalthresholdcents", "tzk_approveremail"]
 REFERENCES = ["tzk_ledgerpower_approvals", "tzk_ledgerpower_dataverse"]
@@ -112,7 +115,7 @@ def make_zip(path: Path, skip: str = "", extra: str = "", **parts: str | bytes) 
 
 
 def run(path: Path) -> list[str]:
-    return check_zip(path, SOURCE, MANIFEST)
+    return check_zip(path, SOURCE, MANIFEST, VERSION_FILE)
 
 
 def test_a_zip_with_everything_passes(tmp_path: Path) -> None:
@@ -125,27 +128,37 @@ def test_a_zip_with_everything_passes(tmp_path: Path) -> None:
         (
             "solution.xml",
             solution(version="1.0"),
-            "the solution version in the zip differs from the source",
+            "the solution version in the zip differs from VERSION",
+        ),
+        (
+            "solution.xml",
+            solution(version=CONTROL_VERSION),
+            "the solution version in the zip differs from VERSION",
         ),
         (
             "solution.xml",
             solution(notes=()),
-            "the solution description in the zip differs from the source",
+            "the solution description in the zip is not the license notice",
         ),
         (
             "solution.xml",
             solution(notes=("All rights reserved.",)),
-            "the solution description in the zip differs from the source",
+            "the solution description in the zip is not the license notice",
+        ),
+        (
+            "solution.xml",
+            solution(notes=(NOTICE, NOTICE)),
+            "the solution description in the zip is not the license notice",
         ),
         (
             f"Controls/{CONTROL}/ControlManifest.xml",
             '<manifest><control version="0.0.1" /></manifest>',
-            "the component version in the zip differs from the source",
+            "the component version in the zip differs from VERSION",
         ),
         (
             f"Controls/{CONTROL}/ControlManifest.xml",
             "<manifest />",
-            "the component version in the zip differs from the source",
+            "the component version in the zip differs from VERSION",
         ),
     ],
 )
@@ -153,6 +166,50 @@ def test_another_version_or_description_is_found(
     tmp_path: Path, part: str, text: str, problem: str
 ) -> None:
     assert run(make_zip(tmp_path / "a.zip", **{part: text})) == [problem]
+
+
+def test_a_zip_equal_to_the_source_but_not_to_version_is_found(tmp_path: Path) -> None:
+    other = tmp_path / "VERSION"
+    other.write_text("0.2.0\n", encoding="utf-8")
+    path = make_zip(tmp_path / "a.zip")
+    assert check_zip(path, SOURCE, MANIFEST, other) == [
+        "the solution version in the zip differs from VERSION",
+        "the component version in the zip differs from VERSION",
+    ]
+
+
+def test_a_source_notice_that_changed_with_the_zip_is_found(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    shutil.copytree(SOURCE, source)
+    path = source / "Other" / "Solution.xml"
+    text = path.read_text(encoding="utf-8")
+    assert text.count(NOTICE) == 1
+    path.write_text(text.replace(NOTICE, "Free."), encoding="utf-8")
+    parts = {"solution.xml": solution(notes=("Free.",))}
+    packed = make_zip(tmp_path / "a.zip", **parts)
+    assert check_zip(packed, source, MANIFEST, VERSION_FILE) == [
+        "the solution description in the zip is not the license notice"
+    ]
+
+
+@pytest.mark.parametrize(
+    ("data", "problem"),
+    [
+        (None, "the VERSION file cannot be read"),
+        (b"\xff", "the VERSION file cannot be read"),
+        (b"", "the VERSION file holds no version"),
+        (b"0.1\n", "the VERSION file holds no version"),
+        (b"0.1.0\n\n", "the VERSION file holds no version"),
+    ],
+)
+def test_a_bad_version_file_is_reported(
+    tmp_path: Path, data: bytes | None, problem: str
+) -> None:
+    other = tmp_path / "VERSION"
+    if data is not None:
+        other.write_bytes(data)
+    path = make_zip(tmp_path / "a.zip")
+    assert check_zip(path, SOURCE, MANIFEST, other) == [problem]
 
 
 def test_source_solution_carries_the_full_notice() -> None:
@@ -334,10 +391,14 @@ def test_bad_manifest_is_reported(tmp_path: Path) -> None:
     path = make_zip(tmp_path / "a.zip")
     bad = tmp_path / "m.xml"
     bad.write_text("<manifest />", encoding="utf-8")
-    assert check_zip(path, SOURCE, bad) == ["the component manifest has no control"]
+    assert check_zip(path, SOURCE, bad, VERSION_FILE) == [
+        "the component manifest has no control"
+    ]
     bad.write_text("<a", encoding="utf-8")
-    assert check_zip(path, SOURCE, bad) == ["the component manifest cannot be read"]
-    assert check_zip(path, SOURCE, tmp_path / "none.xml") == [
+    assert check_zip(path, SOURCE, bad, VERSION_FILE) == [
+        "the component manifest cannot be read"
+    ]
+    assert check_zip(path, SOURCE, tmp_path / "none.xml", VERSION_FILE) == [
         "the component manifest cannot be read"
     ]
 
@@ -347,16 +408,16 @@ def test_unreadable_source_role_is_reported(tmp_path: Path) -> None:
     (source / "Roles").mkdir(parents=True)
     (source / "Roles" / "a.xml").write_text("<a", encoding="utf-8")
     path = make_zip(tmp_path / "a.zip")
-    result = check_zip(path, source, MANIFEST)
+    result = check_zip(path, source, MANIFEST, VERSION_FILE)
     assert result[-1] == "a role file in the source cannot be read"
 
 
 def test_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = make_zip(tmp_path / "a.zip")
-    assert main([str(path), str(SOURCE), str(MANIFEST)]) == 0
+    assert main([str(path), *ARGS]) == 0
     assert capsys.readouterr().out == "zip check ok\n"
     path = make_zip(tmp_path / "b.zip", skip="solution.xml")
-    assert main([str(path), str(SOURCE), str(MANIFEST)]) == 1
+    assert main([str(path), *ARGS]) == 1
     assert capsys.readouterr().out == "entry solution.xml is missing\n"
     assert main([]) == 2
     assert "usage" in capsys.readouterr().out
@@ -381,7 +442,7 @@ def test_source_file_with_a_document_type_is_refused(tmp_path: Path) -> None:
     (source / "Roles").mkdir(parents=True)
     text = '<!DOCTYPE a [<!ENTITY x "y">]><Role name="r" />'
     (source / "Roles" / "a.xml").write_text(text, encoding="utf-8")
-    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST, VERSION_FILE)
     assert result[-1] == "a role file in the source has a document type"
 
 
@@ -390,7 +451,7 @@ def test_source_file_in_utf16_is_refused(tmp_path: Path) -> None:
     (source / "Roles").mkdir(parents=True)
     text = '<!DOCTYPE a [<!ENTITY x "y">]><Role name="r" />'
     (source / "Roles" / "a.xml").write_bytes(text.encode("utf-16"))
-    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST, VERSION_FILE)
     assert result[-1] == "a role file in the source is not UTF-8 text"
 
 
@@ -431,7 +492,7 @@ def test_hostile_source_file_name_is_escaped(tmp_path: Path) -> None:
     (folder / "environmentvariabledefinition.xml").write_bytes(b"<x />")
     (source / "Other").mkdir()
     (source / "Other" / "Customizations.xml").write_bytes(b"<x />")
-    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST, VERSION_FILE)
     assert (
         "entry environmentvariabledefinitions/a\\u202e\\nb/"
         "environmentvariabledefinition.xml is missing"
@@ -444,7 +505,7 @@ def test_unreadable_flow_file_in_the_source_is_reported(tmp_path: Path) -> None:
     (source / "Workflows").mkdir(parents=True)
     data = "<Workflow><JsonFileName>/Workflows/a.json</JsonFileName></Workflow>"
     (source / "Workflows" / "a.json.data.xml").write_text(data, encoding="utf-8")
-    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST, VERSION_FILE)
     assert result[-1] == "a flow file in the source cannot be read"
 
 

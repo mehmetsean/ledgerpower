@@ -1,10 +1,19 @@
 import json
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 LICENSE_LINE = "Copyright (c) 2026 Mehmet Tuzunkan. All rights reserved."
+
+
+UPLOAD = (
+    "!github.event.repository.private && github.event_name == 'push' "
+    "&& github.ref == 'refs/heads/main'"
+)
 
 
 def test_license_is_the_template_with_the_year() -> None:
@@ -59,10 +68,13 @@ def test_the_zip_is_uploaded_only_when_the_repo_is_not_private() -> None:
     steps = [s for s in re.split(r"(?m)^      - ", text) if "upload-artifact@" in s]
     assert len(steps) == 1
     first = steps[0].splitlines()[0]
-    assert first == "if: ${{ !github.event.repository.private }}"
+    assert first == f"if: ${{{{ {UPLOAD} }}}}"
     assert "          path: solution/bin/Debug/ledgerpower.zip\n" in steps[0]
     assert "          if-no-files-found: error\n" in steps[0]
-    assert text.index("run: make pack") < text.index("upload-artifact@")
+    job = text.split("\n  ci:\n")[0]
+    last = re.split(r"(?m)^      - ", job)[-1]
+    assert "upload-artifact@" in last
+    assert job.index("run: make bench") < job.index("upload-artifact@")
 
 
 def test_every_setup_or_upload_action_skips_a_private_repo() -> None:
@@ -70,8 +82,9 @@ def test_every_setup_or_upload_action_skips_a_private_repo() -> None:
     steps = [s for s in re.split(r"(?m)^      - ", text) if "uses: " in s]
     others = [s for s in steps if "actions/checkout@" not in s]
     assert len(others) == 4
-    wanted = "if: ${{ !github.event.repository.private }}\n"
-    assert all(s.startswith(wanted) for s in others)
+    setup = "if: ${{ !github.event.repository.private }}\n"
+    assert [s.startswith(setup) for s in others] == [True, True, True, False]
+    assert others[3].startswith(f"if: ${{{{ {UPLOAD} }}}}\n")
 
 
 def test_python_install_uses_hashes() -> None:
@@ -186,3 +199,46 @@ def test_notices_name_every_fx_package_and_version() -> None:
     lock = fx_lock()
     assert len(lock) > 5
     assert {name: listed.get(name) for name in lock} == lock
+
+
+def test_notices_name_every_action_of_the_workflow() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    used = re.findall(r"uses: ([\w./-]+)@[0-9a-f]{40} # v([0-9.]+)", text)
+    assert len(used) == len(re.findall("uses: ", text)) == 5
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    for name, version in used:
+        assert f"\n- {name} {version}: MIT\n" in notices, name
+
+
+def git(*args: str) -> str:
+    command = ["git", "-c", "core.excludesFile=/dev/null", *args]
+    done = subprocess.run(
+        command, cwd=ROOT, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert done.returncode in (0, 1), done.stderr
+    return done.stdout
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "settings.json",
+        "connector/settings.json",
+        "deployment-settings.json",
+        "deployment-settings.filled.json",
+        "my-settings-prod.json",
+        "solution/prod.settings.json",
+        "solution/src/deployment-settings.json",
+        "solution/Settings.json",
+        "proof/DeploymentSettings.json",
+    ],
+)
+def test_a_filled_settings_copy_is_ignored(name: str) -> None:
+    assert git("check-ignore", "--no-index", name) == f"{name}\n"
+
+
+def test_no_tracked_file_is_ignored() -> None:
+    kept = "solution/deployment-settings.json"
+    assert git("check-ignore", "--no-index", kept) == ""
+    assert kept in git("ls-files").splitlines()
+    assert git("ls-files", "-ci", "--exclude-standard") == ""

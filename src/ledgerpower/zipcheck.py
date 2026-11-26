@@ -7,6 +7,7 @@ from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
 
+from ledgerpower.notice import NOTICE, VERSION
 from ledgerpower.pac import clean
 from ledgerpower.solutioncheck import ReadError, XmlRefused, parse_xml, read_bytes
 
@@ -180,10 +181,14 @@ def extra_entries(archive: zipfile.ZipFile, source: Path) -> list[str]:
     return problems
 
 
-def solution_stamp(root: ET.Element) -> tuple[str, list[str]]:
-    notes = root.findall("SolutionManifest/Descriptions/Description")
-    version = root.findtext("SolutionManifest/Version", "")
-    return version, [n.get("description", "") for n in notes]
+def source_version(path: Path) -> str:
+    try:
+        text = read_bytes(path).decode("utf-8").removesuffix("\n")
+    except (ReadError, UnicodeDecodeError):
+        raise ZipCheckError("the VERSION file cannot be read") from None
+    if VERSION.fullmatch(text) is None:
+        raise ZipCheckError("the VERSION file holds no version")
+    return text
 
 
 def control_version(root: ET.Element) -> str:
@@ -193,23 +198,20 @@ def control_version(root: ET.Element) -> str:
 
 def check_stamps(
     archive: zipfile.ZipFile,
-    source: Path,
-    manifest: Path,
+    version_file: Path,
     solution: ET.Element,
     control: str,
 ) -> list[str]:
     problems = []
-    path = source / "Other" / "Solution.xml"
-    wanted = solution_stamp(parse_source(path, "the solution file in the source"))
-    found = solution_stamp(solution)
-    if found[0] != wanted[0]:
-        problems.append("the solution version in the zip differs from the source")
-    if found[1] != wanted[1]:
-        problems.append("the solution description in the zip differs from the source")
+    wanted = source_version(version_file)
+    if solution.findtext("SolutionManifest/Version") != f"{wanted}.0":
+        problems.append("the solution version in the zip differs from VERSION")
+    notes = solution.findall("SolutionManifest/Descriptions/Description")
+    if [n.get("description") for n in notes] != [NOTICE]:
+        problems.append("the solution description in the zip is not the license notice")
     built = read_xml(archive, f"Controls/{control}/ControlManifest.xml")
-    given = parse_source(manifest, "the component manifest")
-    if control_version(built) != control_version(given):
-        problems.append("the component version in the zip differs from the source")
+    if control_version(built) != wanted:
+        problems.append("the component version in the zip differs from VERSION")
     return problems
 
 
@@ -229,7 +231,9 @@ def root_name(archive: zipfile.ZipFile, entry: str, tag: str) -> list[str]:
     return []
 
 
-def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
+def check_zip(
+    archive_path: Path, source: Path, manifest: Path, version_file: Path
+) -> list[str]:
     try:
         archive = zipfile.ZipFile(archive_path)
     except ZIP_ERRORS:
@@ -286,17 +290,21 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
                 read_entry(archive, f"Controls/{control}/{name}")
             problems += check_flow_parts(archive, source, custom, roots)
             problems += extra_entries(archive, source)
-            problems += check_stamps(archive, source, manifest, solution, control)
+            problems += check_stamps(archive, version_file, solution, control)
         except ZipCheckError as error:
             problems.append(clean(str(error), 120))
     return problems
 
 
 def main(argv: Sequence[str]) -> int:
-    if len(argv) != 3:
-        print("usage: python -m ledgerpower.zipcheck <zip> <solution/src> <manifest>")
+    if len(argv) != 4:
+        print(
+            "usage: python -m ledgerpower.zipcheck "
+            "<zip> <solution/src> <manifest> <VERSION>"
+        )
         return 2
-    problems = check_zip(Path(argv[0]), Path(argv[1]), Path(argv[2]))
+    archive, source, manifest, version_file = (Path(a) for a in argv)
+    problems = check_zip(archive, source, manifest, version_file)
     for line in problems:
         print(line)
     if problems:

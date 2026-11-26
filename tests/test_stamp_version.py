@@ -20,6 +20,11 @@ PACKAGE = "component/package.json"
 LOCK = "component/package-lock.json"
 INIT = "src/ledgerpower/__init__.py"
 STAMPED = [SOLUTION, MANIFEST, PACKAGE, LOCK, INIT]
+NOT_STAMPED = (
+    "`info.version` in the Swagger file and `contentVersion` in the flow "
+    "definition are separate API and flow versions: `make stamp` does not write "
+    "them and `make version` does not check them."
+)
 
 
 def copy_repo(target: Path) -> Path:
@@ -170,13 +175,13 @@ def test_a_failed_write_puts_the_first_files_back(
     root = copy_repo(tmp_path)
     (root / "VERSION").write_text("2.0.0\n", encoding="utf-8")
     before = {name: text(root, name) for name in STAMPED}
-    calls: list[Path] = []
+    calls: list[str] = []
 
-    def fail_on_third(path: Path, data: bytes) -> None:
-        calls.append(path)
+    def fail_on_third(root: Path, name: str, data: bytes) -> None:
+        calls.append(name)
         if len(calls) == 3:
             raise error
-        replace_file(path, data)
+        replace_file(root, name, data)
 
     monkeypatch.setattr("tools.stamp_version.replace_file", fail_on_third)
     if isinstance(error, KeyboardInterrupt):
@@ -186,6 +191,49 @@ def test_a_failed_write_puts_the_first_files_back(
         assert main(["--write"], root) == 1
     assert {name: text(root, name) for name in STAMPED} == before
     assert len(calls) == 5
+
+
+@pytest.mark.parametrize("second", [WriteError("cannot write y"), KeyboardInterrupt()])
+def test_a_failed_restore_tries_the_others_and_names_the_file(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    second: BaseException,
+) -> None:
+    root = copy_repo(tmp_path)
+    (root / "VERSION").write_text("2.0.0\n", encoding="utf-8")
+    before = {name: text(root, name) for name in STAMPED}
+    calls: list[str] = []
+
+    def fail(root: Path, name: str, data: bytes) -> None:
+        calls.append(name)
+        if len(calls) == 4:
+            raise WriteError("cannot write x")
+        if len(calls) == 5:
+            raise second
+        replace_file(root, name, data)
+
+    monkeypatch.setattr("tools.stamp_version.replace_file", fail)
+    assert main(["--write"], root) == 1
+    first = calls[0]
+    assert calls[4] == first and len(calls) == 7
+    assert capsys.readouterr().out == (f"files left changed: {first}\ncannot write x\n")
+    after = {name: text(root, name) for name in STAMPED}
+    assert [name for name in STAMPED if after[name] != before[name]] == [first]
+
+
+def test_the_api_and_flow_versions_are_not_stamped(tmp_path: Path) -> None:
+    root = copy_repo(tmp_path)
+    (root / "VERSION").write_text("9.9.9\n", encoding="utf-8")
+    assert not any(name.startswith("connector/") for name in stale(root))
+    assert not any("Workflows" in name for name in stale(root))
+    swagger = json.loads(text(ROOT, "connector/apiDefinition.swagger.json"))
+    assert swagger["info"]["version"] == "0.1.0"
+    flow = next((ROOT / "solution/src/Workflows").glob("*.json"))
+    definition = json.loads(flow.read_text("utf-8"))["properties"]["definition"]
+    assert definition["contentVersion"] == "1.0.0.0"
+    for name in ("README.md", "docs/spec.md", "docs/local-limits.md", "CHANGELOG.md"):
+        assert NOT_STAMPED in text(ROOT, name), name
 
 
 @pytest.mark.parametrize("argv", [[], ["check"], ["--check", "--write"]])

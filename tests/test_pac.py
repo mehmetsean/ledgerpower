@@ -49,3 +49,13 @@ def test_slow_command_times_out(tmp_path: Path) -> None:
 def test_missing_program_is_a_clean_error(tmp_path: Path) -> None:
     with pytest.raises(pac.PacError, match=re.escape("command could not start: ")):
         pac.run_command([str(tmp_path / "nothing-here")], tmp_path, timeout=20)
+
+
+@pytest.mark.parametrize(
+    "name", ["DOTNET_CLI_TELEMETRY_OPTOUT", "PP_TOOLS_TELEMETRY_OPTOUT"]
+)
+def test_every_command_runs_with_telemetry_off(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str
+) -> None:
+    monkeypatch.setenv(name, "0")
+    assert pac.run_command(["printenv", name], tmp_path, timeout=20) == "1\n"

@@ -8,6 +8,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from ledgerpower.files import linked_parent
+
 SOURCE = "solution/src"
 SETTINGS = "solution/deployment-settings.json"
 COPIED = (SOURCE, SETTINGS, "connector")
@@ -60,13 +62,18 @@ class Copy:
         text = path.read_bytes().decode("utf-8")
         found = self.rng.choice(list(re.finditer(pattern, text)))
         new = text[: found.start()] + change(found) + text[found.end() :]
+        if new == text:
+            raise ValueError("no change")
         path.write_bytes(new.encode("utf-8"))
         return " ".join(found.group(0).split())[:60]
 
     def edit_json(self, name: str, change: Callable[[Any], str]) -> str:
         path = self.folder / name
         data = json.loads(path.read_bytes().decode("utf-8"))
+        before = json.dumps(data)
         what = change(data)
+        if json.dumps(data) == before:
+            raise ValueError("no change")
         path.write_bytes((json.dumps(data, indent=2) + "\n").encode("utf-8"))
         return what
 
@@ -289,22 +296,6 @@ def outside_schema(copy: Copy) -> tuple[str, str]:
     return name, "an element that we made up is added to a table"
 
 
-def column_type(copy: Copy) -> tuple[str, str]:
-    name = f"{SOURCE}/Entities/tzk_vendor/Entity.xml"
-    what = copy.replace(
-        name,
-        r'(?<=PhysicalName="tzk_category"><Type>)nvarchar(?=</Type>)',
-        lambda m: "datetime",
-    )
-    return name, f"the vendor category changes from {what} to datetime"
-
-
-def site_map(copy: Copy) -> tuple[str, str]:
-    name = f"{SOURCE}/AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml"
-    what = copy.replace(name, r'Entity="tzk_[a-z]+"', lambda m: 'Entity="tzk_ghost"')
-    return name, f"{what} now names tzk_ghost"
-
-
 RULE_EDITS: tuple[tuple[str, str, Edit], ...] = (
     ("broken-role-xml", "xml-parse", broken_role),
     ("broken-flow-json", "flow-json", broken_flow),
@@ -336,16 +327,6 @@ DOCUMENTED_EDITS: tuple[tuple[str, str, Edit], ...] = (
         "this-solution-package-cannot-be-imported",
         outside_schema,
     ),
-    (
-        "column-type-changed",
-        "the-import-of-solution-failed-error-when-importing-solution",
-        column_type,
-    ),
-    (
-        "site-map-names-unknown-table",
-        "missing-dependency-on-solution-import",
-        site_map,
-    ),
 )
 
 
@@ -354,7 +335,7 @@ def copy_parts(root: Path, target: Path) -> None:
         for item in COPIED:
             start = root / item
             inside = [start, *start.rglob("*")]
-            if any(p.is_symlink() for p in inside):
+            if linked_parent(root, item) or any(p.is_symlink() for p in inside):
                 raise OSError("link")
             (target / item).parent.mkdir(parents=True, exist_ok=True)
             if start.is_dir():
@@ -366,7 +347,11 @@ def copy_parts(root: Path, target: Path) -> None:
 
 
 def plant(root: Path, seed: int) -> list[Planted]:
-    base = Path(tempfile.mkdtemp(prefix="planted-"))
+    try:
+        base = Path(tempfile.mkdtemp(prefix="planted-"))
+    except OSError:
+        message = "cannot make a temp folder to plant defects in"
+        raise MutateError(message) from None
     planted: list[Planted] = []
     rows = [(n, "rule", rule, "", edit) for n, rule, edit in RULE_EDITS]
     rows += [

@@ -10,10 +10,16 @@ class WriteError(Exception):
     pass
 
 
-def replace_file(path: Path, data: bytes) -> None:
+def linked_parent(root: Path, name: str) -> bool:
+    parts = Path(name).parts
+    return any(root.joinpath(*parts[:end]).is_symlink() for end in range(1, len(parts)))
+
+
+def replace_file(root: Path, file: str, data: bytes) -> None:
+    path = root / file
     name = clean(path.name)
     try:
-        if path.parent.is_symlink():
+        if path.parent.is_symlink() or linked_parent(root, file):
             raise WriteError(f"the folder of {name} is a link")
         mode = os.lstat(path).st_mode
         if not stat.S_ISREG(mode):

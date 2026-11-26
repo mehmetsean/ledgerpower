@@ -53,7 +53,13 @@ At the time of writing the licenses named are MIT, Apache-2.0, ISC, BSD-2-Clause
 
 synthbiz 0.3.0 (the author's own project, installed by `make setup` at commit 5ce1ee1e0b555e52c168f271303bb99308a3eaa7, used by the tests, `tools/seed_approvals.py` and `tools/build_demo.py`): all rights reserved by the same author, and its data is not stored in the repo except as totals on the demo page. See [DATA.md](DATA.md) for the check commands. The repo license does not cover the synthbiz code or its data.
 
-GitHub Actions used by the workflow are pinned by commit hash in `.github/workflows/ci.yml` and are not stored in the repo.
+GitHub Actions used by the workflow are pinned by commit hash in `.github/workflows/ci.yml` and are not stored in the repo. License of each repository as GitHub reports it (check: `gh api repos/actions/checkout/license --jq .license.spdx_id`, repeated for each name):
+
+- actions/checkout 7.0.1: MIT
+- astral-sh/setup-uv 10.4.0: MIT
+- actions/setup-dotnet 6.1.0: MIT
+- actions/setup-node 7.1.0: MIT
+- actions/upload-artifact 7.0.2: MIT
 
 Microsoft tools, not redistributed (restored from NuGet when `make setup` runs):
 
@@ -89,4 +95,4 @@ python3 -c 'import json,os,re,pathlib; root=pathlib.Path(os.environ.get("NUGET_P
 - xunit.v3.runner.inproc.console 4.0.3: Apache-2.0
 - YamlDotNet 18.1.0: MIT
 
-Microsoft documentation: the command names, the layout facts in docs/spec.md and some connector names in the flow were read from learn.microsoft.com pages (URLs and read dates are in the spec and the ADRs). No documentation text is copied; the one Microsoft file copied into the repo is the schema named above. Power Platform, Dataverse and Power Fx are trademarks of Microsoft, and this repo is not affiliated with Microsoft.
+Microsoft documentation: the command names, the layout facts in docs/spec.md and some connector names in the flow were read from learn.microsoft.com pages (URLs and read dates are in the spec, the ADRs, docs/local-limits.md and docs/benchmark.md). No documentation text is copied; the one Microsoft file copied into the repo is the schema named above. Power Platform, Dataverse and Power Fx are trademarks of Microsoft, and this repo is not affiliated with Microsoft.

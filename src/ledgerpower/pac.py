@@ -22,6 +22,7 @@ def run_command(
     env = dict(os.environ)
     env["DOTNET_CLI_TELEMETRY_OPTOUT"] = "1"
     env["DOTNET_NOLOGO"] = "1"
+    env["PP_TOOLS_TELEMETRY_OPTOUT"] = "1"
     try:
         done = subprocess.run(
             list(command),

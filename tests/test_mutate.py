@@ -1,3 +1,5 @@
+import json
+import random
 import re
 import shutil
 import tempfile
@@ -7,7 +9,8 @@ import pytest
 from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
-from ledgerpower.mutate import COPIED, MutateError, Planted, plant
+from ledgerpower.mutate import COPIED, Copy, MutateError, Planted, plant
+from tests.mutate_support import EXPECTED
 from tests.solution_support import ROOT
 
 RULES = [
@@ -37,8 +40,6 @@ RULES = [
 DOCUMENTED = [
     "primary-name-column-removed",
     "element-outside-the-schema",
-    "column-type-changed",
-    "site-map-names-unknown-table",
 ]
 ARTICLES = "https://learn.microsoft.com/troubleshoot/power-platform/dataverse/"
 
@@ -68,7 +69,7 @@ def test_the_defects_are_the_listed_ones() -> None:
     try:
         assert [p.name for p in planted if p.group == "rule"] == RULES
         assert [p.name for p in planted if p.group == "documented"] == DOCUMENTED
-        assert len(planted) == 26
+        assert len(planted) == 24
     finally:
         remove(planted)
 
@@ -85,6 +86,73 @@ def test_each_copy_differs_from_the_source_in_its_one_file(seed: int) -> None:
     finally:
         remove(planted)
     assert files(ROOT) == before
+
+
+def test_every_defect_has_a_hand_written_change() -> None:
+    assert list(EXPECTED) == RULES + DOCUMENTED
+
+
+def test_each_defect_makes_exactly_the_written_change() -> None:
+    planted = plant(ROOT, 42)
+    try:
+        assert planted
+        for item in planted:
+            file, old, new = EXPECTED[item.name]
+            assert item.file == file, item.name
+            before = (ROOT / file).read_bytes().decode("utf-8")
+            target = item.folder / file
+            if new is None:
+                assert old == "" and not target.exists(), item.name
+                continue
+            assert before.count(old) == 1, item.name
+            after = target.read_bytes().decode("utf-8")
+            assert after == before.replace(old, new), item.name
+    finally:
+        remove(planted)
+
+
+@pytest.mark.parametrize("flow_has_the_step", [True, False])
+def test_an_edit_that_changes_nothing_is_an_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, flow_has_the_step: bool
+) -> None:
+    root = copy_root(tmp_path / "root")
+    flow = next((root / "solution" / "src" / "Workflows").glob("*.json"))
+    value = json.loads(flow.read_text(encoding="utf-8"))
+    actions = value["properties"]["definition"]["actions"]
+    changed = 0
+    for step in actions.values():
+        after = step["runAfter"]
+        if "Wait_for_approval" in after:
+            changed += 1
+            if flow_has_the_step:
+                after["Wait_for_approval"] = ["Succeeded"]
+            else:
+                after["Mark_pending"] = after.pop("Wait_for_approval")
+    assert changed > 0
+    flow.write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    temp = tmp_path / "temp"
+    temp.mkdir()
+    monkeypatch.setattr(tempfile, "tempdir", str(temp))
+    message = "approval-without-failure-path: nothing to change in the folder"
+    with pytest.raises(MutateError, match=f"^{re.escape(message)}$"):
+        plant(root, 42)
+    assert list(temp.iterdir()) == []
+
+
+def test_a_text_edit_that_changes_nothing_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "a.txt").write_bytes(b"abc")
+    copy = Copy(tmp_path, random.Random(1))
+    with pytest.raises(ValueError, match=f"^{re.escape('no change')}$"):
+        copy.replace("a.txt", "b", lambda m: "b")
+    assert (tmp_path / "a.txt").read_bytes() == b"abc"
+
+
+def test_a_json_edit_that_changes_nothing_is_an_error(tmp_path: Path) -> None:
+    (tmp_path / "a.json").write_bytes(b'{"a":1}')
+    copy = Copy(tmp_path, random.Random(1))
+    with pytest.raises(ValueError, match=f"^{re.escape('no change')}$"):
+        copy.edit_json("a.json", lambda data: "nothing")
+    assert (tmp_path / "a.json").read_bytes() == b'{"a":1}'
 
 
 def test_documented_defects_cite_an_article_and_expect_no_rule() -> None:
@@ -156,6 +224,25 @@ def test_a_link_inside_the_folder_is_refused(tmp_path: Path) -> None:
     message = "cannot copy the folder to plant defects in"
     with pytest.raises(MutateError, match=f"^{re.escape(message)}$"):
         plant(root, 1)
+
+
+@pytest.mark.parametrize("name", ["solution", "solution/src/Roles"])
+def test_a_linked_folder_inside_the_root_is_refused(tmp_path: Path, name: str) -> None:
+    root = copy_root(tmp_path / "root")
+    (root / name).rename(tmp_path / "moved")
+    (root / name).symlink_to(tmp_path / "moved")
+    message = "cannot copy the folder to plant defects in"
+    with pytest.raises(MutateError, match=f"^{re.escape(message)}$"):
+        plant(root, 1)
+
+
+def test_no_temp_folder_is_a_clean_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "none"))
+    message = "cannot make a temp folder to plant defects in"
+    with pytest.raises(MutateError, match=f"^{re.escape(message)}$"):
+        plant(ROOT, 1)
 
 
 def copy_root(target: Path) -> Path:

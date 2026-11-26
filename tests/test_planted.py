@@ -1,4 +1,5 @@
 import json
+import os
 import re
 import shutil
 import tempfile
@@ -67,8 +68,6 @@ def test_the_documented_group_has_one_defect_the_rules_see(rows: list[Row]) -> N
     assert found == {
         "primary-name-column-removed": ("flow-column", "primary-name"),
         "element-outside-the-schema": (),
-        "column-type-changed": (),
-        "site-map-names-unknown-table": (),
     }
 
 
@@ -79,17 +78,50 @@ def test_the_baseline_sees_broken_files_without_a_pack(rows: list[Row]) -> None:
         "broken-flow-json": "found: not well formed",
     }
     assert counts(rows, "rule") == (22, 2, 22)
-    assert counts(rows, "documented") == (4, 0, 1)
+    assert counts(rows, "documented") == (2, 0, 1)
 
 
 def test_the_headline_is_the_hand_written_sentence(rows: list[Row]) -> None:
     assert headline(rows) == (
         "Rule coverage, not import coverage: on 22 defects that we planted to "
         "match the rules, the validators found 22 and the baseline (well formed "
-        "files plus a successful pack) found 2. On 4 more defects taken from "
-        "documented solution import errors, the validators found 1 and the "
-        "baseline found 0."
+        "files plus a successful pack) found 2; its pack never reads connector/ "
+        "or the settings file, where 6 of the 22 were planted. On 2 more defects "
+        "taken from documented solution import errors, the validators found 1 and "
+        "the baseline found 0."
     )
+
+
+def test_the_headline_count_matches_the_changed_files(rows: list[Row]) -> None:
+    files = [r.planted.file for r in rows if r.planted.group == "rule"]
+    assert sum(f.startswith("connector/") for f in files) == 3
+    assert files.count("solution/deployment-settings.json") == 3
+    assert sum(f.startswith("solution/src/") for f in files) == 16
+
+
+def test_the_pack_is_given_only_the_source_folder(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    calls: list[list[str]] = []
+
+    def keep(args: Sequence[str], root: Path) -> str:
+        calls.append(list(args))
+        return ""
+
+    monkeypatch.setattr(planted, "run_pac", keep)
+    assert pack_succeeds(tmp_path)
+    assert calls == [
+        [
+            "solution",
+            "pack",
+            "--zipfile",
+            str(tmp_path / "packed.zip"),
+            "--folder",
+            str(tmp_path / "solution" / "src"),
+            "--packagetype",
+            "Unmanaged",
+        ]
+    ]
 
 
 def test_the_committed_results_equal_a_run_with_the_same_pack_answers(
@@ -103,11 +135,12 @@ def test_the_committed_results_equal_a_run_with_the_same_pack_answers(
 def test_the_numbers_in_the_text_of_the_doc_are_the_code_numbers() -> None:
     text = read(DOC)
     prose = text.split("<!-- machine start -->")[0] + text.split("## Limits")[1]
-    assert (len(RULE_EDITS), len(DOCUMENTED_EDITS)) == (22, 4)
+    assert (len(RULE_EDITS), len(DOCUMENTED_EDITS)) == (22, 2)
     for phrase in (
         f"The seed ({planted.SEED}) picks",
         f"{len(RULE_EDITS)} defects that we wrote",
         f"{len(DOCUMENTED_EDITS)} changes that follow",
+        f"{len(DOCUMENTED_EDITS)} errors whose cause",
         f"with at most {planted.WORKERS} workers",
         f"{len(RULE_EDITS) + len(DOCUMENTED_EDITS)} defects, one seed",
     ):
@@ -120,6 +153,10 @@ def test_the_machine_line_names_the_pinned_cli() -> None:
     line = block(read(DOC), "machine")[1]
     assert line.startswith("Machine of the last write: ")
     assert line.endswith(f"Power Platform CLI {version}.\n")
+    assert (
+        "`make bench` does not check it, and `tests/test_planted.py` checks only "
+        "that it names the pinned CLI version."
+    ) in read(DOC)
 
 
 def test_check_passes_on_a_copy_and_writes_nothing(
@@ -137,8 +174,8 @@ def test_check_passes_on_a_copy_and_writes_nothing(
     [
         (
             DOC,
-            "| From a documented import error | 4 | 0 | 1 |",
-            "| From a documented import error | 4 | 0 | 2 |",
+            "| From a documented import error | 2 | 0 | 1 |",
+            "| From a documented import error | 2 | 0 | 2 |",
             f"{DOC}: the results differ from this run",
         ),
         (
@@ -314,3 +351,60 @@ def test_the_machine_line_is_built_from_the_tools(
     monkeypatch.setattr(planted, "run_command", lambda args, cwd: "11.0.100\n")
     line = planted.machine_line()
     assert ".NET SDK 11.0.100, Power Platform CLI 2.16.1." in line
+
+
+@pytest.mark.parametrize(
+    ("name", "data"),
+    [
+        ("deep.json", b"[" * 100_000),
+        ("latin.json", b'"\xff"'),
+        ("wide.json", "{}".encode("utf-16")),
+    ],
+)
+def test_json_that_cannot_be_read_is_not_well_formed(
+    tmp_path: Path, name: str, data: bytes
+) -> None:
+    (tmp_path / name).write_bytes(data)
+    assert not well_formed(tmp_path)
+
+
+def test_a_recursion_error_means_not_well_formed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "a.json").write_bytes(b"{}")
+
+    def fail(text: str) -> None:
+        raise RecursionError
+
+    monkeypatch.setattr(json, "loads", fail)
+    assert not well_formed(tmp_path)
+
+
+@pytest.mark.parametrize("suffix", [".json", ".xml"])
+@pytest.mark.parametrize("kind", ["folder", "locked", "link", "pipe"])
+def test_a_file_that_cannot_be_read_is_a_clean_error(
+    tmp_path: Path, suffix: str, kind: str
+) -> None:
+    path = tmp_path / f"a{suffix}"
+    if kind == "folder":
+        path.mkdir()
+    elif kind == "locked":
+        path.write_bytes(b"{}")
+        path.chmod(0)
+    elif kind == "link":
+        path.symlink_to(ROOT / "global.json")
+    else:
+        os.mkfifo(path)
+    message = f"cannot read a{suffix}"
+    with pytest.raises(BenchError, match=f"^{re.escape(message)}$"):
+        well_formed(tmp_path)
+
+
+@pytest.mark.parametrize("name", ["connector/a.json", "connector/a.xml"])
+def test_a_folder_with_a_file_suffix_ends_the_run_cleanly(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], name: str
+) -> None:
+    root = copy_root(tmp_path)
+    (root / name).mkdir()
+    assert main(["--check"], root, fake_pack) == 1
+    assert capsys.readouterr().out == f"cannot read {name}\n"

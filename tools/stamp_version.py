@@ -4,11 +4,10 @@ from collections.abc import Sequence
 from pathlib import Path
 
 from ledgerpower.files import WriteError, replace_file
+from ledgerpower.notice import VERSION
 from ledgerpower.solutioncheck import ReadError, read_bytes
 
 ROOT = Path(__file__).resolve().parent.parent
-NUMBER = r"(0|[1-9][0-9]{0,3})"
-VERSION = re.compile(rf"{NUMBER}\.{NUMBER}\.{NUMBER}")
 PLACES = (
     ("solution/src/Other/Solution.xml", r"(<Version>)[^<]*(</Version>)", ".0"),
     (
@@ -68,16 +67,26 @@ def stale(root: Path) -> list[str]:
     return sorted(name for name, (old, new) in plan(root).items() if old != new)
 
 
+def restore(root: Path, files: dict[str, bytes]) -> None:
+    left = []
+    for name, old in files.items():
+        try:
+            replace_file(root, name, old)
+        except BaseException:
+            left.append(name)
+    if left:
+        print(f"files left changed: {', '.join(left)}")
+
+
 def write(root: Path) -> list[str]:
     changes = {n: pair for n, pair in plan(root).items() if pair[0] != pair[1]}
     done: list[str] = []
     try:
         for name, (_, new) in changes.items():
-            replace_file(root / name, new)
+            replace_file(root, name, new)
             done.append(name)
     except BaseException:
-        for name in done:
-            replace_file(root / name, changes[name][0])
+        restore(root, {name: changes[name][0] for name in done})
         raise
     return done
 

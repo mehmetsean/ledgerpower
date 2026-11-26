@@ -9,7 +9,7 @@ This measures rule coverage. It does not measure what a Power Platform import wo
 Two groups:
 
 - Chosen by us to match a rule: 22 defects that we wrote to hit a rule of the validators. A high count here is expected by construction. It shows that each of these rules fires on the real files, and what a plain pack lets through.
-- From a documented import error: 4 changes that follow the cause described on a Microsoft troubleshooting page (linked in the table, read 2026-11-25). We chose which pages to use and wrote the change ourselves. Whether the service reports that error for the changed file was never run. No rule was added or changed for these pages.
+- From a documented import error: 2 changes that follow the cause described on a Microsoft troubleshooting page (linked in the table, read 2026-11-25). We chose which pages to use and wrote the change ourselves. Whether the service reports that error for the changed file was never run. No rule was added or changed for these pages.
 
 Two ways to find a defect:
 
@@ -27,7 +27,7 @@ make bench
 make bench-write
 ```
 
-`make bench` (`python -m benchmarks.planted --check`) runs every pack and every validator again, with at most 2 workers, and fails when the tables below or the sentence in README.md differ. `make bench-write` rewrites the two marked blocks of this file. The machine line is a record of the last write and is not checked.
+`make bench` (`python -m benchmarks.planted --check`) runs every pack and every validator again, with at most 2 workers, and fails when the tables below or the sentence in README.md differ. `make bench-write` rewrites the two marked blocks of this file. The machine line is a record of the last write: `make bench` does not check it, and `tests/test_planted.py` checks only that it names the pinned CLI version.
 
 <!-- machine start -->
 Machine of the last write: macOS 27.2.1 arm64, Python 3.12.13, .NET SDK 11.0.100, Power Platform CLI 2.16.1.
@@ -41,7 +41,7 @@ Findings of the validators on the clean copy: 0. The clean copy is well formed a
 | Group | Planted | Found by the baseline | Found by the validators |
 | --- | --- | --- | --- |
 | Chosen by us to match a rule | 22 | 2 | 22 |
-| From a documented import error | 4 | 0 | 1 |
+| From a documented import error | 2 | 0 | 1 |
 
 | Defect | Changed file | Baseline | Rules that fired |
 | --- | --- | --- | --- |
@@ -69,13 +69,11 @@ Findings of the validators on the clean copy: 0. The clean copy is well formed a
 | setting-extra | solution/deployment-settings.json | not found | `settings-extra` |
 | [primary-name-column-removed](https://learn.microsoft.com/troubleshoot/power-platform/dataverse/working-with-solutions/primaryname-attribute-not-found) | solution/src/Entities/tzk_approval/Entity.xml | not found | `flow-column`, `primary-name` |
 | [element-outside-the-schema](https://learn.microsoft.com/troubleshoot/power-platform/dataverse/working-with-solutions/this-solution-package-cannot-be-imported) | solution/src/Entities/tzk_vendor/Entity.xml | not found | not found |
-| [column-type-changed](https://learn.microsoft.com/troubleshoot/power-platform/dataverse/working-with-solutions/the-import-of-solution-failed-error-when-importing-solution) | solution/src/Entities/tzk_vendor/Entity.xml | not found | not found |
-| [site-map-names-unknown-table](https://learn.microsoft.com/troubleshoot/power-platform/dataverse/working-with-solutions/missing-dependency-on-solution-import) | solution/src/AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml | not found | not found |
 <!-- results end -->
 
 ## Limits
 
-- 26 defects, one seed, one change each. The share found says nothing about how often such mistakes happen.
-- The documented group is small and picked by hand. Other documented import errors depend on the target environment and were left out.
+- 24 defects, one seed, one change each. The share found says nothing about how often such mistakes happen.
+- The documented group is small and picked by hand: 2 errors whose cause, as the page words it, we made by editing a source file. It is not a survey of import errors.
 - A pack that exits with 0 does not show that an import succeeds, and a finding does not show that an import would fail.
 - One machine and one CLI version for the recorded line.

@@ -269,3 +269,47 @@ def test_spec_rule_names_are_the_checker_rule_names() -> None:
             used.add(rule.value)
     assert len(named) == 24
     assert named == used
+
+
+def test_spec_module_heading_lists_every_built_module() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"(?m)^## Modules and typed public APIs \(built: (.*)\)$", spec)
+    assert line is not None
+    named = set(re.findall(r"`([a-z_]+\.py)`", line.group(1)))
+    package = ROOT / "src" / "ledgerpower"
+    wanted = {p.name for p in package.glob("*.py")} - {"__init__.py"}
+    assert len(wanted) > 10
+    assert named == wanted
+    assert "`api/`" in line.group(1) and "`tools/`" in line.group(1)
+    assert "`benchmarks/planted.py`" in line.group(1)
+
+
+def test_readme_names_every_checked_folder() -> None:
+    readme = read(ROOT / "README.md")
+    types = re.search(
+        r"(?m)^\t\$\(VENV\)/bin/mypy --strict (.*)$", read(ROOT / "Makefile")
+    )
+    assert types is not None
+    assert types.group(1).split() == ["src", "tests", "tools", "benchmarks"]
+    assert "`mypy --strict` on `src`, `tests`, `tools` and `benchmarks`" in readme
+    assert "for `src/ledgerpower`, `tools` and `benchmarks`)" in readme
+    options = read(ROOT / "pyproject.toml")
+    assert "--cov=ledgerpower --cov=tools --cov=benchmarks " in options
+
+
+def test_spec_says_which_steps_are_not_make_targets() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    assert (
+        "In the test job, steps call Makefile targets, apart from the checkout, "
+        "setup and upload actions; the aggregator job runs one shell test."
+    ) in spec
+
+
+def test_notices_name_the_pages_that_hold_urls() -> None:
+    notices = read(ROOT / "THIRD_PARTY_NOTICES.md")
+    assert (
+        "(URLs and read dates are in the spec, the ADRs, docs/local-limits.md "
+        "and docs/benchmark.md)"
+    ) in notices
+    for name in ("spec.md", "local-limits.md", "benchmark.md"):
+        assert "learn.microsoft.com/" in read(ROOT / "docs" / name), name

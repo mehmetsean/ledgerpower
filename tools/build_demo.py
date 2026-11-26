@@ -204,20 +204,23 @@ def generated_page() -> str:
     from synthbiz.generate import Params, generate
     from synthbiz.io import write_dataset
 
-    with tempfile.TemporaryDirectory() as folder:
-        data = Path(folder)
-        write_dataset(
-            generate(
-                Params(
-                    seed=SYNTH_SEED,
-                    months=SYNTH_MONTHS,
-                    size=SYNTH_SIZE,
-                    anomaly_rate=0.02,
-                )
-            ),
-            data,
-        )
-        return build_page(data)
+    try:
+        with tempfile.TemporaryDirectory() as folder:
+            data = Path(folder)
+            write_dataset(
+                generate(
+                    Params(
+                        seed=SYNTH_SEED,
+                        months=SYNTH_MONTHS,
+                        size=SYNTH_SIZE,
+                        anomaly_rate=0.02,
+                    )
+                ),
+                data,
+            )
+            return build_page(data)
+    except OSError:
+        raise SynthError("cannot use a temp folder") from None
 
 
 def main(argv: Sequence[str] | None = None) -> int:

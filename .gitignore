@@ -11,3 +11,5 @@ node_modules/
 /out/
 /evidence/
 /data/
+*[Ss]ettings*.json
+!/solution/deployment-settings.json

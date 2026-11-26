@@ -18,7 +18,7 @@ from ledgerpower.mutate import (
     copy_parts,
     plant,
 )
-from ledgerpower.pac import PacError, run_command, run_pac
+from ledgerpower.pac import PacError, clean, run_command, run_pac
 from ledgerpower.settings import check_settings_file
 from ledgerpower.solutioncheck import (
     Finding,
@@ -64,11 +64,18 @@ def pack_succeeds(copy: Path) -> bool:
 
 def well_formed(copy: Path) -> bool:
     for path in sorted(copy.rglob("*")):
+        if path.suffix not in (".xml", ".json"):
+            continue
+        try:
+            data = read_bytes(path)
+        except ReadError:
+            name = clean(path.relative_to(copy).as_posix(), 120)
+            raise BenchError(f"cannot read {name}") from None
         try:
             if path.suffix == ".xml":
-                parse_xml(path.read_bytes())
-            elif path.suffix == ".json":
-                json.loads(path.read_bytes().decode("utf-8-sig"))
+                parse_xml(data)
+            else:
+                json.loads(data.decode("utf-8-sig"))
         except (XmlRefused, ValueError, RecursionError):
             return False
     return True
@@ -118,10 +125,10 @@ def measure(root: Path, pack: Pack, seed: int = SEED) -> list[Row]:
     planted = plant(root, seed)
     base = planted[0].folder.parent
     try:
-        clean = base / "clean"
-        copy_parts(root, clean)
-        check_clean(clean, pack)
-        if baseline(clean, pack):
+        untouched = base / "clean"
+        copy_parts(root, untouched)
+        check_clean(untouched, pack)
+        if baseline(untouched, pack):
             raise BenchError("the baseline fails on the clean solution")
         with ThreadPoolExecutor(max_workers=WORKERS) as pool:
             return list(pool.map(lambda item: measure_one(item, pack), planted))
@@ -140,13 +147,18 @@ def counts(rows: Sequence[Row], group: str) -> tuple[int, int, int]:
 
 def headline(rows: Sequence[Row]) -> str:
     total, base, ours = counts(rows, "rule")
+    unread = sum(
+        r.planted.group == "rule" and not r.planted.file.startswith(f"{SOURCE}/")
+        for r in rows
+    )
     more, base_more, ours_more = counts(rows, "documented")
     return (
         f"Rule coverage, not import coverage: on {total} defects that we planted "
         f"to match the rules, the validators found {ours} and the baseline (well "
-        f"formed files plus a successful pack) found {base}. On {more} more defects "
-        "taken from documented solution import errors, the validators found "
-        f"{ours_more} and the baseline found {base_more}."
+        f"formed files plus a successful pack) found {base}; its pack never reads "
+        f"connector/ or the settings file, where {unread} of the {total} were planted. "
+        f"On {more} more defects taken from documented solution import errors, the "
+        f"validators found {ours_more} and the baseline found {base_more}."
     )
 
 
@@ -228,7 +240,7 @@ def write(root: Path, rows: Sequence[Row], machine: str) -> None:
     for name, inside in (("machine", machine), ("results", results_block(rows))):
         head, _, tail = block(text, name)
         text = head + inside + tail
-    replace_file(root / DOC, text.encode("utf-8"))
+    replace_file(root, DOC, text.encode("utf-8"))
 
 
 def main(argv: Sequence[str], root: Path = ROOT, pack: Pack = pack_succeeds) -> int:

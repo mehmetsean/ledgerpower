@@ -96,6 +96,16 @@ def test_write_refuses_a_linked_folder(tmp_path: Path) -> None:
     assert list(other.iterdir()) == []
 
 
+def test_write_refuses_a_link_higher_up_inside_the_root(tmp_path: Path) -> None:
+    other = tmp_path / "other"
+    (other / "a").mkdir(parents=True)
+    (tmp_path / "Entities").symlink_to(other)
+    message = "link not allowed: Entities/a/Entity.xml"
+    with pytest.raises(OSError, match=f"^{re.escape(message)}$"):
+        write_file(tmp_path, "Entities/a/Entity.xml", "new")
+    assert list((other / "a").iterdir()) == []
+
+
 def test_money_has_two_decimals_and_integer_cents_beside_it() -> None:
     columns = attributes(INVOICE)
     amount = columns["tzk_amount"]

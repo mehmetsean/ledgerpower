@@ -88,7 +88,7 @@ bench-write:
 
 pack:
 	cd solution && dotnet build
-	$(VENV)/bin/python -m ledgerpower.zipcheck solution/bin/Debug/ledgerpower.zip solution/src component/AgingBuckets/ControlManifest.Input.xml
+	$(VENV)/bin/python -m ledgerpower.zipcheck solution/bin/Debug/ledgerpower.zip solution/src component/AgingBuckets/ControlManifest.Input.xml VERSION
 
 node-lint:
 	cd $(NODE_DIR) && npm run lint
