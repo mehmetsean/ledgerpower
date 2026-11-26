@@ -50,6 +50,9 @@ class Fake(DryRunner):
         self.saved: dict[str, str] = {}
         self.removed: list[Path] = []
         self.made: list[str] = []
+        self.terminals: list[str] = []
+        self.asked: list[str] = []
+        self.typed = HOST
 
     def tick(self, event: str) -> None:
         self.events.append(event)
@@ -61,6 +64,15 @@ class Fake(DryRunner):
                 f"Connected as {PERSON}\nboom pat@contoso-test.onmicrosoft.com at "
                 f"https://{HOST}/x secret {SECRET} key {API_KEY} tenant {TENANT}"
             )
+
+    def ask(self, text: str) -> str:
+        self.asked.append(text)
+        return self.typed
+
+    def terminal(self, argv: Sequence[str]) -> None:
+        line = " ".join(argv)
+        self.terminals.append(line)
+        self.tick(line)
 
     def command(self, argv: Sequence[str]) -> str:
         line = " ".join(argv)

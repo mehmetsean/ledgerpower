@@ -1,4 +1,5 @@
 import csv
+import html
 import os
 import re
 import tempfile
@@ -14,6 +15,7 @@ from tools.build_demo import (
     LABELS,
     build_page,
     build_run_page,
+    choice_labels,
     format_cents,
     invoice_rows,
     main,
@@ -22,6 +24,7 @@ from tools.build_demo import (
     section,
     simulated_run,
     status_rows,
+    status_table,
     write_page,
 )
 
@@ -251,7 +254,8 @@ def pages(data: Path) -> list[str]:
 def test_page_has_the_structure_a_reader_needs(synth_dir: Path) -> None:
     page = build_page(synth_dir, BUNDLE_TEXT)
     assert page.startswith("<!DOCTYPE html>\n")
-    assert page.count("<table>") == len(AS_OF) + 1 == 5
+    assert page.count("<table>") == len(AS_OF) == 4
+    assert page.count('<table class="status">') == 1
     assert page.count("<caption>") == 5
     assert page.count('<th scope="row"') == 20 + len(status_rows(local_limits()))
     assert '<label for="asof">' in page and '<input type="date" id="asof"' in page
@@ -312,8 +316,12 @@ def test_the_simulated_invoice_is_above_the_threshold(synth_dir: Path) -> None:
         ("Record_failure", "Skipped"),
     ]
     page = build_run_page(synth_dir)
-    assert "tzk_status = 512900002" in page
-    assert "tzk_decision = 512900000" in page
+    assert "tzk_status = 512900002 (Approved)" in page
+    assert "tzk_decision = 512900000 (Approved)" in page
+    assert "tzk_status = 512900001 (Pending)" in page
+    assert "value 512900000 (Approved)" in page
+    codes = re.findall(r"512900[0-9]{3}(?! \()", page)
+    assert codes == []
 
 
 def test_no_invoice_above_the_threshold_is_an_error(tmp_path: Path) -> None:
@@ -334,7 +342,7 @@ def test_status_rows_by_hand() -> None:
         "| --- | --- | --- | --- |\n| A | yes | Ran locally here | x |\n"
         "| B | no | Written, not run yet | y |\n\n## Next\n| C | yes | no | z |\n"
     )
-    assert status_rows(text) == [("A", LABELS[0]), ("B", LABELS[2])]
+    assert status_rows(text) == [("A", "Ran locally here"), ("B", LABELS[2])]
 
 
 @pytest.mark.parametrize(
@@ -619,3 +627,60 @@ def test_no_temp_folder_is_a_clean_error(
     assert main(["--out", str(out), "--bundle", str(bundle)]) == 1
     assert capsys.readouterr().out == "Error: cannot use a temp folder\n"
     assert not out.exists()
+
+
+def test_choice_labels_by_hand() -> None:
+    labels = choice_labels()
+    assert labels["tzk_status"] == {
+        "512900000": "Open",
+        "512900001": "Pending",
+        "512900002": "Approved",
+        "512900003": "Rejected",
+    }
+    assert labels["tzk_decision"]["512900002"] == "TimedOut"
+
+
+@pytest.mark.parametrize(
+    ("text", "message"),
+    [
+        (None, "tzk_invoice: cannot read the choices"),
+        ("<Entity>", "tzk_invoice: cannot read the choices"),
+        ("<!DOCTYPE x><Entity />", "tzk_invoice: cannot read the choices"),
+        ("<Entity />", "tzk_invoice: no choices for tzk_status"),
+    ],
+)
+def test_unreadable_choices_are_a_clean_error(
+    tmp_path: Path, text: str | None, message: str
+) -> None:
+    if text is not None:
+        (tmp_path / "tzk_invoice").mkdir()
+        (tmp_path / "tzk_invoice" / "Entity.xml").write_text(text, encoding="utf-8")
+    with pytest.raises(SynthError, match=exact(message)):
+        choice_labels(tmp_path)
+
+
+def test_the_status_table_keeps_every_qualifier() -> None:
+    table = status_table()
+    rows = status_rows(local_limits())
+    for _, status in rows:
+        assert f"<td>{html.escape(status.replace('`', ''))}</td>" in table
+    proof = next(r for r in rows if r[0].startswith("Proof script"))
+    assert proof[0].endswith("dry run and fake runner only")
+    assert "Never run against an environment" in proof[1]
+
+
+def test_the_page_points_to_the_licenses_of_the_bundle_code(synth_dir: Path) -> None:
+    page = build_page(synth_dir, BUNDLE_TEXT)
+    for words in (
+        "webpack runtime code",
+        "Babel helper code (@babel/helpers), both under the MIT License",
+        "excluded from the all rights reserved notice",
+        "THIRD_PARTY_NOTICES.md",
+    ):
+        assert words in page
+    notices = (FOLDER.parent / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    flat = " ".join(notices.split())
+    assert "Copyright JS Foundation and other contributors" in flat
+    assert "Copyright (c) 2014-present Sebastian McKenzie" in flat
+    assert flat.count("Permission is hereby granted, free of charge") == 2
+    assert flat.count("The above copyright notice and this permission notice") == 2

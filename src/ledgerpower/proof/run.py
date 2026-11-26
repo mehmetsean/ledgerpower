@@ -117,8 +117,12 @@ class Proof:
         self.settings: Path | None = None
         self.solution_ours = False
         self.imported = False
-        self.rows: list[tuple[str, str]] = []
+        self.import_tried = False
+        self.parts_seen = False
+        self.rows: list[tuple[str, str, str]] = []
         self.row_count = 0
+        self.approval_count = 0
+        self.flow_invoices: list[str] = []
         self.connector_tried = False
         self.connector_id = ""
         self.flow_on = False
@@ -159,6 +163,11 @@ class Proof:
         output = self.runner.command(argv)
         self.redact.learn(output)
         return output
+
+    def terminal(self, *args: str) -> None:
+        argv = ["dotnet", "tool", "run", "pac", *args]
+        self.log("run", " ".join(argv))
+        self.runner.terminal(argv)
 
     def pause(self, text: str) -> None:
         self.log("click", text)
@@ -256,7 +265,10 @@ class Proof:
             args += ["--applicationId", self.config.app_id]
             args += ["--clientSecret", self.config.secret]
         self.signed_in = True
-        self.pac(*args)
+        if self.config.app_id:
+            self.pac(*args)
+        else:
+            self.terminal(*args)
         return "profile created"
 
     def check_target(self) -> str:
@@ -283,7 +295,14 @@ class Proof:
         missing = [f"LEDGERPOWER_{name}" for name, value in wanted.items() if not value]
         if missing:
             raise ProofError(f"not set: {', '.join(missing)}")
-        return "connection ids and approver are set"
+        self.seeds()
+        return "connection ids and approver are set, data/csv holds the seed rows"
+
+    def seeds(self) -> list[dict[str, str]]:
+        found = self.runner.seed_rows(self.root / "data" / "csv")[:SEED_COUNT]
+        if len(found) < SEED_COUNT:
+            raise ProofError(f"data/csv holds fewer than {SEED_COUNT} invoices")
+        return found
 
     def pack(self) -> str:
         argv = ["make", "pack", f"VENV={sys.prefix}"]
@@ -318,6 +337,8 @@ class Proof:
             raise Skip("no zip or no settings copy")
         self.require_absent()
         self.solution_ours = True
+        self.import_tried = True
+        self.flow_on = True
         self.pac(
             "solution",
             "import",
@@ -344,9 +365,9 @@ class Proof:
         if not self.imported:
             raise Skip("the import did not succeed")
         for table in TABLES:
-            self.api(
-                "GET", f"EntityDefinitions(LogicalName='{table}')?$select=LogicalName"
-            )
+            path = f"EntityDefinitions(LogicalName='{table}')?$select=LogicalName"
+            if self.api("GET", path).get("LogicalName") != table:
+                raise ProofError(f"table not found: {table}")
         for role in ROLES:
             if not self.values(f"roles?$filter=name eq '{role}'&$select=roleid"):
                 raise ProofError(f"role not found: {role}")
@@ -359,7 +380,7 @@ class Proof:
         row = self.new_id()
         self.row_count += 1
         self.redact.add(row, f"<row id {self.row_count}>")
-        self.rows.append((table, row))
+        self.rows.append((table, row, str(body["tzk_name"])))
         self.api("POST", table, {key: row, **body})
         return row
 
@@ -388,9 +409,9 @@ class Proof:
             raise Skip("the import did not succeed")
         if not self.token:
             raise Skip("no web token")
-        found = self.runner.seed_rows(self.root / "data" / "csv")[:SEED_COUNT]
-        if len(found) < SEED_COUNT:
-            raise ProofError(f"data/csv holds fewer than {SEED_COUNT} invoices")
+        if self.flow_on:
+            raise Skip("the flow may be on, so no seed invoice is added")
+        found = self.seeds()
         vendor = self.vendor()
         for row in found:
             self.invoice(
@@ -402,6 +423,10 @@ class Proof:
             )
         reply = self.api("GET", "tzk_invoices?$select=tzk_invoiceid&$count=true")
         total = reply.get("@odata.count")
+        if type(total) is not int or total < SEED_COUNT:
+            raise ProofError(
+                f"{SEED_COUNT} invoices sent, but the table counts {total!r}"
+            )
         return f"{SEED_COUNT} invoices sent, the table counts {total}"
 
     def connector(self) -> str:
@@ -455,6 +480,13 @@ class Proof:
         body: dict[str, object] = {"statecode": state, "statuscode": status}
         self.api("PATCH", f"workflows({FLOW_ID})", body)
 
+    def hold_flow(self) -> str:
+        if not self.imported:
+            raise Skip("the import did not succeed")
+        if not self.token:
+            raise Skip("no web token")
+        return self.flow_off()
+
     def turn_flow_on(self) -> str:
         if not self.imported:
             raise Skip("the import did not succeed")
@@ -469,13 +501,11 @@ class Proof:
         if not self.flow_ready:
             raise Skip("the flow is not on")
         vendor = self.vendor()
-        made = [
-            self.invoice(vendor, name, cents, "2025-06-01", "2025-07-01")
-            for name, cents in (
-                ("PROOF-ABOVE", ABOVE_CENTS),
-                ("PROOF-BELOW", BELOW_CENTS),
-            )
-        ]
+        made = []
+        for name, cents in (("PROOF-ABOVE", ABOVE_CENTS), ("PROOF-BELOW", BELOW_CENTS)):
+            self.flow_invoices.append(name)
+            row = self.invoice(vendor, name, cents, "2025-06-01", "2025-07-01")
+            made.append(row)
         self.runner.sleep(WAIT_SECONDS)
         self.pause("Answer the approval request for invoice PROOF-ABOVE.")
         self.runner.sleep(WAIT_SECONDS)
@@ -487,10 +517,13 @@ class Proof:
             )
             counts.append(len(self.values(path)))
         runs = len(self.values(f"flowruns?$filter=_workflow_value eq {FLOW_ID}"))
-        return (
+        found = (
             f"approval rows above: {counts[0]}, below: {counts[1]}, "
             f"flow runs read: {runs}"
         )
+        if counts[0] < 1 or counts[1] != 0 or runs < 1:
+            raise ProofError(f"not the expected result, {found}")
+        return found
 
     def steps(self) -> None:
         first = (
@@ -509,6 +542,7 @@ class Proof:
             ("import", self.import_solution),
             ("list the solution", self.check_listed),
             ("read tables, roles and component", self.check_parts),
+            ("turn the flow off", self.hold_flow),
             ("load seed rows", self.load_rows),
             ("connector", self.connector),
             ("live API call", self.live_call),
@@ -524,12 +558,12 @@ class Proof:
 
     def delete_rows(self) -> str:
         errors = []
-        for table, row in reversed(list(self.rows)):
+        for table, row, name in reversed(list(self.rows)):
             try:
                 if table == "tzk_invoices":
                     self.delete_approvals(row)
                 self.api("DELETE", f"{table}({row})", missing_ok=True)
-                self.rows.remove((table, row))
+                self.rows.remove((table, row, name))
             except Exception as error:
                 errors.append(str(error))
         if errors:
@@ -541,11 +575,12 @@ class Proof:
             f"tzk_approvals?$filter=_tzk_invoice_value eq {invoice}"
             "&$select=tzk_approvalid"
         )
-        for number, found in enumerate(self.values(path), start=1):
+        for found in self.values(path):
             row = str(found.get("tzk_approvalid"))
             if not GUID.fullmatch(row):
                 raise ProofError("an approval row has no id")
-            self.redact.add(row, f"<approval id {number}>")
+            self.approval_count += 1
+            self.redact.add(row, f"<approval id {self.approval_count}>")
             self.api("DELETE", f"tzk_approvals({row})", missing_ok=True)
 
     def delete_connector(self) -> str:
@@ -561,7 +596,8 @@ class Proof:
             )
             if not has_solution(output):
                 self.solution_ours = False
-                return "the failed import left no solution"
+                return "no solution of that name is listed after the failed import"
+            self.parts_seen = True
         self.pac(
             "solution",
             "delete",
@@ -609,12 +645,21 @@ class Proof:
             raise self.stopped
 
     def left(self) -> list[str]:
-        found = [f"row in {table}: {row}" for table, row in self.rows]
+        found = [
+            f"row in {table}: {row}, named {name}" for table, row, name in self.rows
+        ]
+        if self.flow_invoices:
+            found.append(
+                "approval requests may be open, and the flow may still write "
+                f"approval rows, for invoice {' and '.join(self.flow_invoices)}"
+            )
         if self.flow_on:
             found.append("the flow may still be on")
         if self.connector_tried:
             found.append("a connector made by this run may exist")
-        if self.solution_ours:
+        if self.import_tried and not self.imported:
+            found.append(f"the solution {SOLUTION} may exist or still be importing")
+        elif self.solution_ours:
             found.append(f"the solution {SOLUTION} may exist")
         if self.folder is not None:
             found.append(
@@ -623,24 +668,32 @@ class Proof:
             )
         if self.signed_in:
             found.append("a sign-in profile may exist")
-        if self.imported:
+        if self.imported or self.parts_seen:
             found.append(
                 "tables, roles, app, flow, variables and component of the unmanaged "
                 "solution (deleting the solution does not delete them)"
             )
         return [self.redact(x) for x in found]
 
+    def shown_record(self, record: Record) -> dict[str, object]:
+        return {
+            "name": record.name,
+            "status": record.status,
+            "detail": self.redact(record.detail),
+            "commands": [self.redact.shown(x) for x in record.commands],
+        }
+
     def evidence(self, stamp: str, left: list[str]) -> dict[str, str]:
         result = {
             "notice": NOTICE,
             "started": stamp,
             "sign_in": "service principal" if self.config.app_id else "interactive",
-            "steps": [vars(r) for r in self.records],
-            "left": left,
+            "steps": [self.shown_record(r) for r in self.records],
+            "left": [self.redact(x) for x in left],
         }
         shots = "".join(f"- [ ] {name}\n" for name in SCREENSHOTS)
         return {
-            "results.json": self.redact.shown(json.dumps(result, indent=2)) + "\n",
+            "results.json": json.dumps(result, indent=2) + "\n",
             "screenshots.md": f"# Screenshots to take by hand\n\n{shots}\n{NOTICE}\n",
         }
 
@@ -677,6 +730,8 @@ def print_plan(say: Callable[[str], None], root: Path) -> None:
         say,
         report=False,
     )
+    say("[confirm the target]")
+    say("  ask: type the environment host that the console shows")
     proof.run("<UTC timestamp>")
 
 
@@ -711,10 +766,16 @@ def main(
         return 2
     say("Plan (sample values):")
     print_plan(say, root)
+    real = runner or RealRunner(root)
+    say(f"Target host: {config.host}")
+    typed = real.ask("Type the target host to start the run: ")
+    if typed.strip().lower() != config.host:
+        say("Refused: the typed host is not the target host. Nothing was run.")
+        return 2
     say("Run:")
     proof = Proof(
         config,
-        runner or RealRunner(root),
+        real,
         root,
         lambda: str(uuid.uuid4()),
         say,

@@ -1,4 +1,4 @@
-# ADR 10: The proof runs on a trial environment and is torn down after
+# ADR 10: The proof is planned to run on a trial environment that is deleted after
 
 Status: accepted. The proof has never been run.
 
@@ -9,7 +9,7 @@ Options:
 - Run the checks in CI against an environment. A workflow would hold a credential, and the environment would have to stay.
 - A script that one person runs by hand against an environment that person owns and can throw away.
 
-Decision: the script `python -m ledgerpower.proof.run` and the same steps as clicks in [proof.md](../proof.md). It reads its settings from environment variables, refuses a host outside `.dynamics.com` and needs `--yes`. It starts only when the CLI has no sign-in profile, because it ends with `pac auth clear`. It deletes only what it created.
+Decision: the script `python -m ledgerpower.proof.run` and the same steps as clicks in [proof.md](../proof.md). It reads its settings from environment variables, refuses a host outside `.dynamics.com` and needs `--yes` and the target host typed on the console. It starts only when the CLI has no sign-in profile, because it ends with `pac auth clear`. It deletes only what it created.
 
 Consequences:
 

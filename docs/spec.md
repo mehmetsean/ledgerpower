@@ -4,11 +4,11 @@ Status: v0.1 is built as far as local tools reach. Built: everything in the Scop
 
 ## Problem
 
-Power Platform parts can be edited in a browser designer. A project should let a reader see how the parts fit, run a test, and tell what was checked.
+Power Platform parts can be edited in a browser designer.
 
 ledgerpower keeps every part as text in source control, so a reader can see how the parts fit, run a test, and tell what was checked.
 
-ledgerpower is a small Power Platform solution for accounts payable, kept as text in source control: a code component, a custom connector with its API, an approval flow, Dataverse tables and security roles, Power Fx formulas, and the files a release needs. Every part that a free local tool can build or test is built and tested on a laptop. Every part that needs a live environment is written, checked as text where a local checker exists, and labeled.
+ledgerpower is a small Power Platform solution for accounts payable, kept as text in source control: a code component, a custom connector with its API, an approval flow, Dataverse tables and security roles, Power Fx formulas, and the files a release needs. Every part that a free local tool can build or test is built and tested on a local machine. Every part that needs a live environment is written, checked as text where a local checker exists, and labeled.
 
 Three labels are used everywhere in this repo:
 
@@ -94,25 +94,25 @@ Choices:
 - Flow checks. No local runtime for cloud flows is used here. Built: a JSON Schema check of the definition, a static checker, and a small simulator of the subset the flow uses (trigger condition, `runAfter`, Compose and eleven expression functions: `if`, `equals`, `greaterOrEquals`, `or`, `toLower`, `coalesce`, `concat`, `parameters`, `actions`, `outputs` and `triggerOutputs`). The flow has no condition action, so the simulator has none. The simulator is our reading of the workflow rules and is labeled as a model in the test names of `tests/test_flowsim.py` and in the README (ADR 4).
 - Power Fx. (a) Reimplement the formulas in another language and call that a test. (b) Built: the formula text runs on the open-source interpreter from a small .NET test project (ADR 5). The interpreter is not the canvas or Dataverse runtime, so data functions, navigation and delegation are out of scope.
 - Toolchains. Three are used on purpose: Node (component), Python (API, checkers, synthbiz), .NET (the CLI and Power Fx). Each is run through Makefile targets. The cost is a longer setup, which `make setup` covers. [setup.md](setup.md) lists the steps.
-- CLI version. Pinned as a local .NET tool in `.config/dotnet-tools.json` and restored with `dotnet tool restore`, so CI and laptops use the same version.
+- CLI version. Pinned as a local .NET tool in `.config/dotnet-tools.json` and restored with `dotnet tool restore`, so CI and local machines use the same version.
 
 ## What is checked locally, against what, and what never ran on the service
 
 | Part | Local status | Checked against |
 | --- | --- | --- |
 | Solution pack and unpack | Ran locally with the CLI on macOS | Round trip: pack, unpack to a temp folder, compare file lists and normalized content |
-| Import, publish, dependency resolution, solution checker | Never run | Proof script only |
+| Import, publish, dependency resolution, solution checker | Never run | Proof script steps for import and publish; no step runs the solution checker |
 | Component logic and rendering | Ran locally (Node, jsdom) | Unit, property and accessibility tests |
 | Component manifest | Ran locally (`pcf-scripts build` validates it) | The build fails on a bad manifest |
-| Component inside a model-driven or canvas app, real dataset paging and sorting | Never run | Proof step and screenshots |
+| Component inside a model-driven or canvas app, real dataset paging and sorting | Never run | A screenshot step for the component on the view; no step checks paging or sorting |
 | Table, column, relationship and role files | Checked as text | `make solution`: the script that writes them in check mode and the local validator (rules below). No Dataverse reads them |
 | Model-driven app, site map, invoice view and the component binding | Checked as text | `tests/test_app_files.py` ties them to the table files and the component manifest. The element that binds the component to the view is our reading of the format and no tool read it |
 | Packed zip with tables, roles, app, component, flow and variables | Ran locally (`dotnet build`, then `make pack` checks the zip) | `src/ledgerpower/zipcheck.py` compares the zip with the source folders (names, root elements and, for flow files, bytes), with `VERSION` and with the license notice. It reports an entry that the source does not call for if its name starts with `AppModules/`, `AppModuleSiteMaps/`, `environmentvariabledefinitions/` or `Workflows/` (any case). It also reports any entry whose name holds `\`, starts with `/` or has an empty, `.` or `..` part. Other extra entries elsewhere are not reported |
-| Role enforcement, row ownership, sharing | Never run | Proof step with two users, if the trial allows two |
+| Role enforcement, row ownership, sharing | Never run | No proof step checks it; a step reads that the roles exist |
 | Swagger 2.0 definition, properties file and API | Files checked as text; API ran locally | `make connector` (own rules), contract tests that call the app in process, and tests over a loopback socket. Spectral is not used (ADR 3) |
-| Connector created in an environment, connection, a real call | Never run | Proof step; needs a reachable host (see Honest limits) |
+| Connector created in an environment, connection, a real call | Never run | Proof steps create the connector and call the host directly, not through the connector; needs a reachable host (see Honest limits) |
 | Flow definition | Checked as text; simulated locally as a model | `make flow` (schema and own rules) and the simulator cases in `tests/test_flowsim.py` |
-| Flow run, approval email or Teams card, retries, throttling | Never run | Proof step |
+| Flow run, approval email or Teams card, retries, throttling | Never run | Proof steps cover a run and the approval; no step checks retries or throttling |
 | Power Fx formulas | Ran locally on the open-source interpreter | `make fx`: the cases in each formula file. The tests of days past due and bucket label also read the case file that the TypeScript and Python tests read |
 | Formulas inside an app or a Dataverse formula column | Never run | Not in v0.1 |
 | Environment variable definitions and connection references | Checked as text. Packed by the CLI | `make flow` ties the flow to them and `make pack` checks that the zip holds them |
@@ -216,9 +216,9 @@ At most 2 parallel workers: `vitest --maxWorkers 2`, `pytest -n 2` and `dotnet t
 - Flow simulator (built, labeled as a model, `tests/test_flowsim.py`): below the threshold no approval starts; at and above it one starts when the first status write succeeds. When no Dataverse step fails and the invoice stores an entering user, Approve from another address ends Approved, Reject from another address ends Rejected, a timeout ends Open with a TimedOut row, and each writes one `tzk_approval` row; an answer from the address stored as the entering user is refused (Missing, Open). After a failed or timed out Dataverse step of the main line, the invoice ends Open if the status reset succeeds, and keeps the status it had before the reset if the reset fails too. One row is written if the step that writes the failure row succeeds, and none if that step fails.
 - Power Fx (built, `make fx`): every case in `formulas/*.fx.yaml` passes on the interpreter. `tests/aging-cases.json` drives the tests of `DaysPastDue` and `BucketLabel`, of `aging.ts` and of the API aging code, so the three implementations must agree on each of its cases. A sweep checks `DaysPastDue` for every offset from -400 to 400 days around three dates. The loader tests have negative cases for its rules (names, types, keys, values, formula text, YAML, file and folder kinds) and a seeded random text test.
 - Flow schema (built, `tests/test_flow_schema.py`): the vendored file has the pinned SHA256, the shipped flow passes with network calls blocked, and broken copies fail.
-- Round trip: pack then unpack equals the source after normalization. The test is built. It is skipped with a message on a laptop where dotnet is missing, and it fails when the environment variable CI is `true`. `make test` sets CI to `true`.
+- Round trip: pack then unpack equals the source after normalization. The test is built. It is skipped with a message on a local machine where dotnet is missing, and it fails when the environment variable CI is `true`. `make test` sets CI to `true`.
 - Regression: golden bucket totals for seed 42, with hand-derived totals for a five invoice fixture beside them (`tests/test_demo.py`).
-- Proof script (built): `--dry-run` prints every command and web call and touches nothing; the test compares the printed list with a stored one. With a fake runner: refusals, redaction, teardown order, a failure and an interrupt at each call.
+- Proof script (built): `--dry-run` prints every command and web call and touches nothing; the test compares the printed list with a stored one. With a fake runner: refusals, redaction, teardown order, a failure at each call and an interrupt at up to 40 sampled calls.
 
 ## Benchmark (built)
 
@@ -241,20 +241,20 @@ One workflow with a test job and an aggregator job. In the test job, steps call 
 
 All ten are written.
 
-0001 Solution layout: XML project from the CLI, YAML spike result. 0002 Plain DOM dataset component, not React. 0003 Hand-written Swagger 2.0 with contract tests. 0004 Flow checker and simulator as a labeled model. 0005 Power Fx on the open-source interpreter; Test Engine not used. 0006 Three toolchains behind one Makefile. 0007 CLI pinned as a local .NET tool. 0008 No canvas app in v0.1, one minimal model-driven app. 0009 Dataverse tables, roles and the cents column. 0010 Proof on a trial environment, torn down after.
+0001 Solution layout: XML project from the CLI, YAML spike result. 0002 Plain DOM dataset component, not React. 0003 Hand-written Swagger 2.0 with contract tests. 0004 Flow checker and simulator as a labeled model. 0005 Power Fx on the open-source interpreter; Test Engine not used. 0006 Three toolchains behind one Makefile. 0007 CLI pinned as a local .NET tool. 0008 No canvas app in v0.1, one minimal model-driven app. 0009 Dataverse tables, roles and the cents column. 0010 Proof planned on a trial environment that is deleted after.
 
 ## Real-platform proof (written, never run by tests, CI or build work)
 
-`python -m ledgerpower.proof.run` reads the environment URL, tenant id and either a service principal (application id and secret) or nothing (interactive sign-in) from environment variables only. The connection ids, the approver address and the optional API host and key are environment variables too. It refuses to start if the URL is not `https` with a host that ends in `.dynamics.com`, or without `--yes`. `--dry-run` prints the plan with sample values and runs nothing. It has never been run against an environment.
+`python -m ledgerpower.proof.run` reads the environment URL, tenant id and either a service principal (application id and secret) or nothing (interactive sign-in) from environment variables only. The connection ids, the approver address and the optional API host and key are environment variables too. It refuses to start if the URL is not `https` with a host that ends in `.dynamics.com`, or without `--yes`. With `--yes` it prints the target host on the console and runs nothing until that host is typed. `--dry-run` prints the plan with sample values and runs nothing. It has never been run against an environment.
 
-1. Preflight: print the plan. `pac auth list` must show no profile, because the run ends with `pac auth clear`. `pac auth create`, `pac org who` (it must name the URL). Stop if a solution named `ledgerpower` already exists, or if the list cannot be read.
-2. The Dataverse and Approvals connections are created by click before the run. `make pack`, copy the zip to `out/ledgerpower.zip`, fill the ConnectionId values in a settings copy in a temp folder outside the repo, check again that no solution of that name exists, then `pac solution import --path out/ledgerpower.zip --settings-file <filled copy> --publish-changes`.
-3. `pac solution list --json` and Web API reads: the three tables exist, the roles exist, the component is registered. A row count after loading one vendor and 20 seed invoices from `data/csv` through the Web API.
+1. Preflight: print the plan. `pac auth list` must show no profile, because the run ends with `pac auth clear`. `pac auth create` (without a service principal the CLI gets the terminal), `pac org who` (it must name the URL). Stop if a solution named `ledgerpower` already exists, or if the list cannot be read.
+2. The Dataverse and Approvals connections are created by click before the run. The settings check also reads the seed rows from `data/csv`, so a missing file stops the import. `make pack`, copy the zip to `out/ledgerpower.zip`, fill the ConnectionId values in a settings copy in a temp folder outside the repo, check again that no solution of that name exists, then `pac solution import --path out/ledgerpower.zip --settings-file <filled copy> --publish-changes`.
+3. `pac solution list --json` and Web API reads: the three tables exist, the roles exist, the component is registered. The flow is turned off. Then one vendor and 20 seed invoices from `data/csv` are loaded through the Web API, and the row count has to be a number of at least 20.
 4. Connector, only with a service principal (the script could not delete it otherwise) and only when no connector of that title is listed: `pac connector create` from the two files. A direct call to `LEDGERPOWER_API_HOST` is made only if the host and a key are set; otherwise it is recorded as skipped. It does not go through the connector.
-5. Flow: turn the flow on after import. Create one invoice above and one below the threshold, wait, read `tzk_approval` and the flow run records. The approval itself is a click by the person running the proof (step in docs/proof.md).
+5. Flow: turn the flow on after import. Create one invoice above and one below the threshold, wait, read `tzk_approval` and the flow run records. The step fails unless the larger invoice has an approval row, the smaller one none, and a flow run is read. The approval itself is a click by the person running the proof (step in docs/proof.md).
 6. Each step runs in its own try block and records its error text and goes on, apart from the three preflight steps, which stop the run.
-7. Evidence goes to `evidence/<UTC timestamp>/` (ignored by git): `results.json` and `screenshots.md`, the list the person running the proof takes by hand: the solution component list, the table columns, a role's privilege grid, the component on the model-driven view, the connector definition page with its validation area, the flow designer, one run history, the approval request, the environment variables page. Values of the variables, ids, addresses, email addresses and the names the CLI prints are replaced by placeholders before writing; a name in another form is not recognized.
-8. Teardown in a `finally` block, only for what the run created: turn the flow off, delete the approval rows of its invoices, then its rows, delete its connector through the Web API (the CLI has no delete command), `pac solution delete --solution-name ledgerpower`, remove the temp folder, `pac auth clear`, then list what is left. Deleting an unmanaged solution keeps its components in the environment.
+7. Evidence goes to `evidence/<UTC timestamp>/` (ignored by git): `results.json` and `screenshots.md`, the list the person running the proof takes by hand: the solution component list, the table columns, a role's privilege grid, the component on the model-driven view, the connector definition page with its validation area, the flow designer, one run history, the approval request, the environment variables page. Values of the variables and the names the CLI prints are replaced by placeholders before writing, and in error text also the patterns listed in [proof.md](proof.md) (ids, addresses, email addresses and more); a name in another form is not recognized.
+8. Teardown in a `finally` block, only for what the run created: turn the flow off, delete the approval rows of its invoices, then its rows, delete its connector through the Web API (the CLI has no delete command), `pac solution delete --solution-name ledgerpower`, remove the temp folder, `pac auth clear`, then list what is left, with the synthetic name of each row. The list also names approval requests or rows the flow may still write, and an import that did not return success. Deleting an unmanaged solution keeps its components in the environment.
 
 docs/proof.md holds the same steps as clicks for a reader without the script.
 
@@ -278,7 +278,7 @@ docs/proof.md holds the same steps as clicks for a reader without the script.
 - The connector is not created in any environment and is not tested there. Its policy, throttling and connection sharing are not tested. No tool checked the Swagger file against the Swagger 2.0 specification.
 - The API runs on one machine: one shared key, no TLS, no rate limit, data loaded once at start.
 - The CI branch that runs on `ubuntu-latest` (setup-uv, setup-dotnet, setup-node and the upload of the zip) has never run.
-- The planted defect numbers come from defects that we chose or picked, on one seed, and the bucket times from one laptop. Neither says anything about the service (docs/benchmark.md).
+- The planted defect numbers come from defects that we chose or picked, on one seed, and the bucket times from one machine. Neither says anything about the service (docs/benchmark.md).
 - The proof script has never been run against an environment. Its command output formats, Web API paths and reply fields are our reading.
 
 ## License and data

@@ -1,3 +1,4 @@
+import ipaddress
 import re
 from collections.abc import Mapping
 from dataclasses import dataclass
@@ -11,17 +12,48 @@ GUID = re.compile(
 LABEL = re.compile(r"[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?")
 EMAIL = re.compile(r"[A-Za-z0-9._%+'#-]+@[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+")
 MIN_SECRET = 8
+SHORT_NAME = 8
+ENVIRONMENT = "<environment name>"
+MICROSOFT = (
+    "dynamics|microsoft|microsoftonline|onmicrosoft|powerapps|powerautomate|"
+    "powerplatform|sharepoint|windows|azure|office|live"
+)
+HOSTS = re.compile(
+    rf"(?<![A-Za-z0-9.-])(?:[A-Za-z0-9-]+\.)+(?:{MICROSOFT})\.(?:com|net|us|cn|de)"
+    r"(?![A-Za-z0-9-])",
+    re.IGNORECASE,
+)
+IPV6 = re.compile(
+    r"(?<![A-Za-z0-9])[0-9A-Fa-f.]*:[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*(?![A-Za-z0-9])"
+)
 PATTERNS = (
     (re.compile(r"[A-Za-z][A-Za-z0-9+.-]*://[^\s\"'<>]+"), "<url>"),
     (EMAIL, "<user>"),
-    (re.compile(r"[A-Za-z0-9.-]+\.(dynamics|onmicrosoft)\.com", re.I), "<url>"),
+    (HOSTS, "<url>"),
     (GUID, "<id>"),
+    (re.compile(r"(?<![0-9A-Fa-f])[0-9A-Fa-f]{32}(?![0-9A-Fa-f])"), "<id>"),
     (re.compile(r"eyJ[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)+"), "<token>"),
     (re.compile(r"(/Users|/home)/[^/\s\"']+"), "<home>"),
 )
+IPV4 = re.compile(r"(?<![0-9.])(?:[0-9]{1,3}\.){3}[0-9]{1,3}(?!\.?[0-9])")
 NAMES = re.compile(
-    r"(?im)(?:connected (?:to\.*|as)|friendly name:|unique name:|user:)[ \t]*(.+?)[ \t]*$"
+    r"(?im)(?:connected (?:to\.*|as)|friendly name:|unique name:|user:|\bwelcome\b,?)"
+    r"[ \t]*(.+?)[ \t.,!]*$"
 )
+
+
+def hide_ipv6(found: re.Match[str]) -> str:
+    whole = found.group(0)
+    core = whole.strip(".")
+    if core.startswith(":") and not core.startswith("::"):
+        core = core[1:]
+    if core.endswith(":") and not core.endswith("::"):
+        core = core[:-1]
+    try:
+        ipaddress.IPv6Address(core)
+    except ValueError:
+        return whole
+    return whole.replace(core, "<address>")
 
 
 class ConfigError(Exception):
@@ -48,7 +80,7 @@ class Config:
         pairs = [
             (self.url, "<environment url>"),
             (self.host, "<environment host>"),
-            (self.host.split(".")[0], "<environment name>"),
+            (self.host.split(".")[0], ENVIRONMENT),
             (self.tenant, "<tenant id>"),
             (self.app_id, "<application id>"),
             (self.secret, "<client secret>"),
@@ -90,8 +122,10 @@ def api_host_name(text: str) -> str:
         return ""
     host = text.removeprefix("https://").rstrip("/").lower()
     last = host.split(".")[-1]
-    reserved = ("invalid", "local", "localhost", "internal", "test", "example")
-    if not host_name(host) or last in reserved or last.isdigit():
+    reserved = {"invalid", "local", "localhost", "internal", "test", "example"}
+    reserved |= {"lan", "localdomain", "arpa"}
+    loop = "localhost" in host.split(".") or host.startswith("127.")
+    if not host_name(host) or not last.isalpha() or last in reserved or loop:
         raise ConfigError(f"{PREFIX}API_HOST must be a public https host name")
     return host
 
@@ -148,11 +182,14 @@ class Redactor:
 
     def shown(self, text: str) -> str:
         for value, placeholder in self.pairs:
-            text = re.sub(re.escape(value), placeholder, text, flags=re.IGNORECASE)
+            wanted = re.escape(value)
+            if placeholder == ENVIRONMENT and len(value) < SHORT_NAME:
+                wanted = rf"(?<![A-Za-z0-9]){wanted}(?![A-Za-z0-9])"
+            text = re.sub(wanted, placeholder, text, flags=re.IGNORECASE)
         return text
 
     def __call__(self, text: str) -> str:
         text = self.shown(text)
         for pattern, placeholder in PATTERNS:
             text = pattern.sub(placeholder, text)
-        return text
+        return IPV4.sub("<address>", IPV6.sub(hide_ipv6, text))

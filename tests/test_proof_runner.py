@@ -60,6 +60,7 @@ def test_command_returns_output_and_full_error(
     assert runner.command(["good"]) == "o" * 500 + "e"
     assert "LEDGERPOWER_CLIENT_SECRET" not in seen["env"]
     assert seen["cwd"] == tmp_path and "shell" not in seen
+    assert seen["stdin"] == subprocess.DEVNULL and seen["capture_output"] is True
     with pytest.raises(ProofError, match=exact("exit code 1: " + "o" * 500 + "e")):
         runner.command(["bad"])
 
@@ -86,6 +87,69 @@ def test_command_errors_hold_no_argument(
     monkeypatch.setattr(subprocess, "run", fake)
     with pytest.raises(ProofError, match=exact(message)):
         RealRunner(tmp_path).command(["x", "secret"])
+
+
+def test_terminal_inherits_the_console(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    seen: dict[str, Any] = {}
+
+    def fake(argv: list[str], **kwargs: Any) -> subprocess.CompletedProcess[str]:
+        seen.update(kwargs)
+        return subprocess.CompletedProcess(argv, int("bad" in argv))
+
+    monkeypatch.setenv("LEDGERPOWER_CLIENT_SECRET", "x")
+    monkeypatch.setattr(subprocess, "run", fake)
+    runner = RealRunner(tmp_path)
+    runner.terminal(["good"])
+    assert set(seen) == {"cwd", "env", "timeout", "check"}
+    assert "LEDGERPOWER_CLIENT_SECRET" not in seen["env"]
+    with pytest.raises(ProofError, match=exact("exit code 1: see the console")):
+        runner.terminal(["bad"])
+
+
+@pytest.mark.parametrize(
+    ("raised", "message"),
+    [
+        (subprocess.TimeoutExpired("secret", 1), "command timed out"),
+        (OSError(2, "No such file"), "command could not start: No such file"),
+    ],
+)
+def test_terminal_errors_are_clean(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    raised: Exception,
+    message: str,
+) -> None:
+    def fake(*args: object, **kwargs: object) -> None:
+        raise raised
+
+    monkeypatch.setattr(subprocess, "run", fake)
+    with pytest.raises(ProofError, match=exact(message)):
+        RealRunner(tmp_path).terminal(["x"])
+
+
+def test_ask_reads_a_line(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    asked: list[str] = []
+
+    def reply(text: str) -> str:
+        asked.append(text)
+        return "typed"
+
+    monkeypatch.setattr("builtins.input", reply)
+    assert RealRunner(tmp_path).ask("Host: ") == "typed"
+    assert asked == ["Host: "]
+
+
+@pytest.mark.parametrize("raised", [EOFError(), OSError("x"), ValueError("closed")])
+def test_ask_without_input_gives_nothing(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, raised: Exception
+) -> None:
+    def reply(text: str) -> str:
+        raise raised
+
+    monkeypatch.setattr("builtins.input", reply)
+    assert RealRunner(tmp_path).ask("Host: ") == ""
 
 
 class Response(io.BytesIO):

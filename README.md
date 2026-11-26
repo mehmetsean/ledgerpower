@@ -58,7 +58,7 @@ The first prints every command the proof script would run, with sample values, a
 2. Run `make setup`. It needs network access to nuget.org, PyPI, the npm registry and GitHub.
 3. Run `make check`.
 
-`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran on one macOS laptop. The setup steps of the workflow for a public repository have not run yet.
+`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran on one macOS machine. The setup steps of the workflow for a public repository have not run yet.
 
 ## Design
 

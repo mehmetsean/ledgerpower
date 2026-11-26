@@ -78,6 +78,8 @@ label { display: block; font-weight: 600; margin-bottom: var(--space-2); }
 code { overflow-wrap: anywhere; }
 th code { overflow-wrap: break-word; }
 thead th { text-align: left; }
+.status { table-layout: fixed; }
+.status th, .status td { vertical-align: top; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
@@ -95,6 +97,7 @@ thead th { text-align: left; }
 <input type="date" id="asof" value="2025-06-30" min="2025-01-02" max="2025-12-31">
 <p id="shown" role="status">This part needs JavaScript.</p>
 <div id="component"></div>
+<p class="note">The component script in this page also holds webpack runtime code (webpack) and Babel helper code (@babel/helpers), both under the MIT License. That code keeps its own license and is excluded from the all rights reserved notice. The license texts are in THIRD_PARTY_NOTICES.md of the repository.</p>
 </section>
 <h2>The same totals computed in Python</h2>
 <p class="note">A Python version of the bucket logic computed these four dates. A test compares them with what the component draws. An invoice counts as open on a date when it is dated on or before that date and has no payment dated on or before it. A payment closes the invoice whatever its amount, so partial and repeated payments are not modeled.</p>
@@ -195,31 +198,31 @@ thead th { text-align: left; }
 </section>
 <section>
 <h2>Status</h2>
-<table>
+<table class="status">
 <caption>What ran, what was only read, what never ran</caption>
-<thead><tr><th scope="col">Part</th><th scope="col">Label</th></tr></thead>
+<thead><tr><th scope="col">Part</th><th scope="col">Status</th></tr></thead>
 <tbody>
-<tr><th scope="row">Solution pack and unpack</th><td>Ran locally</td></tr>
+<tr><th scope="row">Solution pack and unpack</th><td>Ran locally with the CLI on macOS</td></tr>
 <tr><th scope="row">Import, publish, dependency resolution, solution checker</th><td>Written, not run yet</td></tr>
-<tr><th scope="row">Component logic, rendering and manifest</th><td>Ran locally</td></tr>
+<tr><th scope="row">Component logic, rendering and manifest</th><td>Ran locally (Node, jsdom). The bundle builds with pcf-scripts and draws the table on the demo page with a fake context. Never loaded in the test harness or an app</td></tr>
 <tr><th scope="row">Component inside a model-driven or canvas app, real dataset paging and sorting</th><td>Written, not run yet</td></tr>
 <tr><th scope="row">Table, column, relationship and role files</th><td>Checked as text</td></tr>
-<tr><th scope="row">Model-driven app, site map and invoice view</th><td>Checked as text</td></tr>
-<tr><th scope="row">Packed zip that holds tables, roles, the app and the component</th><td>Ran locally</td></tr>
+<tr><th scope="row">Model-driven app, site map and invoice view</th><td>Checked as text. Packed by the CLI</td></tr>
+<tr><th scope="row">Packed zip that holds tables, roles, the app and the component</th><td>Ran locally (dotnet build of solution/ledgerpower.cdsproj, run by make pack; it needs NuGet network access and runs npm inside the build)</td></tr>
 <tr><th scope="row">Version stamping</th><td>Ran locally</td></tr>
-<tr><th scope="row">Planted defect benchmark</th><td>Ran locally</td></tr>
-<tr><th scope="row">Demo pages in demo/</th><td>Ran locally</td></tr>
-<tr><th scope="row">Proof script (src/ledgerpower/proof/)</th><td>Ran locally</td></tr>
+<tr><th scope="row">Planted defect benchmark</th><td>Ran locally: the validators, and pac solution pack for each planted copy</td></tr>
+<tr><th scope="row">Demo pages in demo/</th><td>Ran locally: built by tools/build_demo.py from synthbiz data and the component bundle</td></tr>
+<tr><th scope="row">Proof script (src/ledgerpower/proof/), dry run and fake runner only</th><td>Ran locally: the dry run and tests with a fake runner. Never run against an environment</td></tr>
 <tr><th scope="row">Role enforcement, row ownership, sharing</th><td>Written, not run yet</td></tr>
 <tr><th scope="row">Swagger 2.0 definition and connector properties file (connector/)</th><td>Checked as text</td></tr>
-<tr><th scope="row">Read-only API (src/ledgerpower/api/)</th><td>Ran locally</td></tr>
+<tr><th scope="row">Read-only API (src/ledgerpower/api/)</th><td>Ran locally: in process and over a loopback socket</td></tr>
 <tr><th scope="row">Connector created in an environment, a real call</th><td>Written, not run yet</td></tr>
-<tr><th scope="row">Flow definition</th><td>Checked as text</td></tr>
+<tr><th scope="row">Flow definition</th><td>Checked as text. Packed by the CLI. Simulated locally as a model</td></tr>
 <tr><th scope="row">Flow run, approval email or Teams card, retries, throttling</th><td>Written, not run yet</td></tr>
-<tr><th scope="row">Power Fx formulas</th><td>Ran locally</td></tr>
+<tr><th scope="row">Power Fx formulas</th><td>Ran locally on the open-source interpreter (Microsoft.PowerFx.Interpreter 1.8.1, time zone UTC and invariant culture set by the test project). Not the runtime of an app</td></tr>
 <tr><th scope="row">Formulas inside an app or a Dataverse formula column</th><td>Written, not run yet</td></tr>
-<tr><th scope="row">Environment variable definitions and connection references of the flow</th><td>Checked as text</td></tr>
-<tr><th scope="row">Deployment settings file (solution/deployment-settings.json)</th><td>Checked as text</td></tr>
+<tr><th scope="row">Environment variable definitions and connection references of the flow</th><td>Checked as text. Packed by the CLI</td></tr>
+<tr><th scope="row">Deployment settings file (solution/deployment-settings.json)</th><td>Checked as text; create-settings ran locally (see below)</td></tr>
 </tbody>
 </table>
 </section>

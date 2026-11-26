@@ -10,6 +10,6 @@ Options:
 - One task runner per toolchain, each with its own commands.
 - Keep the three and run each through Makefile targets.
 
-Decision: one Makefile. The workflow calls the same targets that a laptop runs, and `tests/test_docs.py` compares the workflow steps with the Makefile and the README. Versions are pinned in `.nvmrc`, `component/package-lock.json`, `global.json`, `.config/dotnet-tools.json` and `requirements-dev.txt`.
+Decision: one Makefile. The workflow calls the same targets that a local machine runs, and `tests/test_docs.py` compares the workflow steps with the Makefile and the README. Versions are pinned in `.nvmrc`, `component/package-lock.json`, `global.json`, `.config/dotnet-tools.json` and `requirements-dev.txt`.
 
 Consequence: setup needs three installs. `make setup` covers the steps; [setup.md](../setup.md) lists what has to be there first.

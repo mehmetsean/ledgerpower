@@ -61,8 +61,10 @@ def full_run(fake: Fake, env: dict[str, str] = ENV) -> tuple[int, list[str]]:
     return code, lines
 
 
-def real_part(lines: list[str]) -> str:
-    return "\n".join(lines[lines.index("Run:") + 1 :])
+def kept_text(lines: list[str]) -> str:
+    target = f"Target host: {HOST}"
+    assert lines.count(target) <= 1
+    return "\n".join(x for x in lines if x != target)
 
 
 def deletes(fake: Fake) -> list[str]:
@@ -117,10 +119,11 @@ def test_stored_list_by_hand() -> None:
         "solution list",
         "make pack",
         "solution import",
+        "[turn the flow off]",
         "tzk_invoices",
         "connector create",
         "/aging",
-        "workflows(<flow id>)",
+        "[turn the flow on]",
         "click: Answer",
         "DELETE",
         "solution delete",
@@ -187,7 +190,9 @@ def test_full_run_succeeds_and_tears_down_in_order() -> None:
     assert len(fake.removed) == 1
     left = result(fake)["left"]
     assert isinstance(left, list)
-    assert len(left) == 1 and "unmanaged solution" in left[0]
+    assert len(left) == 2
+    assert "for invoice PROOF-ABOVE and PROOF-BELOW" in left[0]
+    assert "unmanaged solution" in left[1]
 
 
 def deleted_rows(fake: Fake) -> list[str]:
@@ -215,7 +220,7 @@ def test_every_deleted_row_was_created_by_this_run() -> None:
 def test_no_id_and_no_variable_value_reaches_the_output() -> None:
     fake = Fake()
     _, lines = full_run(fake)
-    stored = "\n".join(lines) + "".join(fake.saved.values())
+    stored = kept_text(lines) + "".join(fake.saved.values())
     assert GUID.search(stored) is None
     for value in ENV.values():
         assert value.casefold() not in stored.casefold()
@@ -308,7 +313,7 @@ def test_the_secret_is_only_in_the_sign_in_command() -> None:
     _, lines = full_run(fake)
     holding = [e for e in fake.events if SECRET in e]
     assert len(holding) == 1 and " auth create " in holding[0]
-    stored = "\n".join(lines) + "".join(fake.saved.values())
+    stored = kept_text(lines) + "".join(fake.saved.values())
     for value in SENSITIVE:
         assert value.casefold() not in stored.casefold()
 
@@ -394,8 +399,12 @@ def test_interactive_sign_in_makes_no_web_call() -> None:
     full_run(fake, env)
     assert not any(e.startswith(("GET ", "POST ", "PATCH ")) for e in fake.events)
     found = statuses(fake)
-    for name in ("web token", "load seed rows", "connector", "live API call"):
+    for name in ("web token", "turn the flow off", "load seed rows", "connector"):
         assert found[name] == "skipped", name
+    assert found["live API call"] == "skipped"
+    left = result(fake)["left"]
+    assert isinstance(left, list)
+    assert "the flow may still be on" in left
     assert not any(" connector create " in e for e in fake.events)
     assert found["teardown: delete solution"] == "ok"
 
@@ -403,7 +412,7 @@ def test_interactive_sign_in_makes_no_web_call() -> None:
 def test_web_error_text_holds_no_reply_body() -> None:
     fake = Fake(leak=True)
     _, lines = full_run(fake)
-    stored = "\n".join(lines) + "".join(fake.saved.values())
+    stored = kept_text(lines) + "".join(fake.saved.values())
     assert "returned 403" in stored
     assert SECRET not in stored and "Pat Example" not in stored
 
@@ -443,7 +452,7 @@ def test_a_failure_at_any_call_still_tears_down_safely(number: int) -> None:
     _, lines = full_run(fake)
     check_safety(fake)
     for value in SENSITIVE:
-        assert value.casefold() not in "\n".join(lines).casefold()
+        assert value.casefold() not in kept_text(lines).casefold()
 
 
 @settings(deadline=None, max_examples=40, suppress_health_check=[HealthCheck.too_slow])

@@ -7,7 +7,8 @@ import tempfile
 import time
 import urllib.error
 import urllib.request
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterator, Mapping, Sequence
+from contextlib import contextmanager
 from dataclasses import dataclass
 from email.message import Message
 from pathlib import Path
@@ -35,6 +36,10 @@ class Reply:
 
 class Runner(Protocol):
     def command(self, argv: Sequence[str]) -> str: ...
+
+    def terminal(self, argv: Sequence[str]) -> None: ...
+
+    def ask(self, text: str) -> str: ...
 
     def request(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
@@ -80,13 +85,23 @@ def child_env(env: Mapping[str, str]) -> dict[str, str]:
     return kept
 
 
+@contextmanager
+def child_errors() -> Iterator[None]:
+    try:
+        yield
+    except subprocess.TimeoutExpired:
+        raise ProofError("command timed out") from None
+    except OSError as error:
+        raise ProofError(f"command could not start: {error.strerror}") from None
+
+
 class RealRunner:
     def __init__(self, root: Path) -> None:
         self.root = root
         self.opener = urllib.request.build_opener(NoRedirect)
 
     def command(self, argv: Sequence[str]) -> str:
-        try:
+        with child_errors():
             done = subprocess.run(
                 list(argv),
                 cwd=self.root,
@@ -98,14 +113,28 @@ class RealRunner:
                 timeout=COMMAND_SECONDS,
                 check=False,
             )
-        except subprocess.TimeoutExpired:
-            raise ProofError("command timed out") from None
-        except OSError as error:
-            raise ProofError(f"command could not start: {error.strerror}") from None
         output = done.stdout + done.stderr
         if done.returncode != 0:
             raise ProofError(f"exit code {done.returncode}: {output.strip()}")
         return output
+
+    def terminal(self, argv: Sequence[str]) -> None:
+        with child_errors():
+            done = subprocess.run(
+                list(argv),
+                cwd=self.root,
+                env=child_env(os.environ),
+                timeout=COMMAND_SECONDS,
+                check=False,
+            )
+        if done.returncode != 0:
+            raise ProofError(f"exit code {done.returncode}: see the console")
+
+    def ask(self, text: str) -> str:
+        try:
+            return input(text)
+        except (EOFError, OSError, ValueError):
+            return ""
 
     def request(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
@@ -167,6 +196,13 @@ class DryRunner:
         self.host = host
         self.imported = False
         self.connector = False
+        self.above = ""
+
+    def terminal(self, argv: Sequence[str]) -> None:
+        pass
+
+    def ask(self, text: str) -> str:
+        return self.host
 
     def command(self, argv: Sequence[str]) -> str:
         line = " ".join(argv)
@@ -191,13 +227,20 @@ class DryRunner:
         if method == "GET":
             data: dict[str, object] = {"value": [], "@odata.count": 20}
             if "tzk_approvals?$filter" in url:
-                row = {"tzk_approvalid": "00000000-0000-0000-0000-0000000000a1"}
-                data["value"] = [row]
-            elif "?$filter=name" in url:
+                if self.above and self.above in url:
+                    row = {"tzk_approvalid": "00000000-0000-0000-0000-0000000000a1"}
+                    data["value"] = [row]
+            elif "?$filter=name" in url or "flowruns?" in url:
                 data["value"] = [{}]
+            elif "EntityDefinitions(LogicalName='" in url:
+                data["LogicalName"] = url.split("'")[1]
             return Reply(200, json.dumps(data).encode())
         if method == "POST" and "login.microsoftonline.com" in url:
             return Reply(200, b'{"access_token": "dry-run-token"}')
+        if method == "POST" and body is not None:
+            row = json.loads(body)
+            if row.get("tzk_name") == "PROOF-ABOVE":
+                self.above = str(row["tzk_invoiceid"])
         return Reply(204, b"")
 
     def pause(self, text: str) -> None:

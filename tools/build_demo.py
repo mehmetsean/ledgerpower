@@ -7,6 +7,7 @@ import tempfile
 from collections.abc import Sequence
 from datetime import date
 from pathlib import Path
+from xml.etree import ElementTree
 
 from ledgerpower.aging import Bucket, build_buckets
 from ledgerpower.flowcheck import to_mermaid
@@ -14,6 +15,7 @@ from ledgerpower.flowsim import ActionResult, FlowError, RunTrace, run
 from ledgerpower.notice import NOTICE
 from ledgerpower.output import run_cli
 from ledgerpower.pac import clean
+from ledgerpower.solutioncheck import XmlRefused, parse_xml
 from ledgerpower.synthmap import (
     SynthError,
     parse_cents,
@@ -37,6 +39,15 @@ FLOW = (
     ROOT
     / "solution/src/Workflows"
     / "InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json"
+)
+ENTITIES = ROOT / "solution/src/Entities"
+CHOICES = {"tzk_status": "tzk_invoice", "tzk_decision": "tzk_approval"}
+DECISION_STEP = "Decision"
+BUNDLE_NOTE = (
+    "The component script in this page also holds webpack runtime code (webpack) "
+    "and Babel helper code (@babel/helpers), both under the MIT License. That code "
+    "keeps its own license and is excluded from the all rights reserved notice. "
+    "The license texts are in THIRD_PARTY_NOTICES.md of the repository."
 )
 FIRST_DAY = "2025-06-30"
 THRESHOLD_CENTS = 100_000
@@ -125,6 +136,8 @@ label { display: block; font-weight: 600; margin-bottom: var(--space-2); }
 code { overflow-wrap: anywhere; }
 th code { overflow-wrap: break-word; }
 thead th { text-align: left; }
+.status { table-layout: fixed; }
+.status th, .status td { vertical-align: top; overflow-wrap: anywhere; }
 @media (prefers-reduced-motion: reduce) {
   * { animation: none !important; transition: none !important; }
 }
@@ -230,10 +243,9 @@ def status_rows(text: str) -> list[tuple[str, str]]:
         cells = [c.strip() for c in line.strip("|").split("|")]
         if not line.startswith("|") or cells[0] in ("Part", "---"):
             continue
-        found = [x for x in LABELS if len(cells) > 2 and cells[2].startswith(x)]
-        if len(found) != 1:
+        if len(cells) < 3 or not cells[2].startswith(LABELS):
             raise SynthError("a status row has no label")
-        rows.append((cells[0], found[0]))
+        rows.append((cells[0], cells[2]))
     if not rows:
         raise SynthError("the status table is empty")
     return rows
@@ -241,14 +253,14 @@ def status_rows(text: str) -> list[tuple[str, str]]:
 
 def status_table() -> str:
     lines = [
-        "<table>",
+        '<table class="status">',
         "<caption>What ran, what was only read, what never ran</caption>",
-        '<thead><tr><th scope="col">Part</th><th scope="col">Label</th></tr></thead>',
+        '<thead><tr><th scope="col">Part</th><th scope="col">Status</th></tr></thead>',
         "<tbody>",
     ]
-    for part, label in status_rows(LIMITS.read_text(encoding="utf-8")):
-        shown = html.escape(part.replace("`", ""))
-        lines.append(f'<tr><th scope="row">{shown}</th><td>{label}</td></tr>')
+    for row in status_rows(LIMITS.read_text(encoding="utf-8")):
+        part, status = (html.escape(x.replace("`", "")) for x in row)
+        lines.append(f'<tr><th scope="row">{part}</th><td>{status}</td></tr>')
     return "\n".join([*lines, "</tbody>", "</table>"])
 
 
@@ -291,7 +303,8 @@ def build_page(data: Path, bundle: str) -> str:
         f'<input type="date" id="asof" value="{FIRST_DAY}" min="{first}" '
         'max="2025-12-31">\n'
         '<p id="shown" role="status">This part needs JavaScript.</p>\n'
-        '<div id="component"></div>\n</section>\n'
+        '<div id="component"></div>\n'
+        f'<p class="note">{html.escape(BUNDLE_NOTE)}</p>\n</section>\n'
         "<h2>The same totals computed in Python</h2>\n"
         '<p class="note">A Python version of the bucket logic computed these four '
         "dates. A test compares them with what the component draws. An invoice "
@@ -348,20 +361,52 @@ def simulated_run(data: Path) -> tuple[str, int, RunTrace]:
     return row["invoice_id"], cents, trace
 
 
-def written(inputs: object) -> str:
+def choice_labels(entities: Path = ENTITIES) -> dict[str, dict[str, str]]:
+    result = {}
+    for column, table in CHOICES.items():
+        try:
+            root = parse_xml((entities / table / "Entity.xml").read_bytes())
+        except (OSError, XmlRefused, ElementTree.ParseError):
+            raise SynthError(f"{table}: cannot read the choices") from None
+        found = {}
+        for attribute in root.iter("attribute"):
+            if attribute.get("PhysicalName") != column:
+                continue
+            for option in attribute.iter("option"):
+                label = option.find("labels/label")
+                if label is not None:
+                    found[option.get("value", "")] = label.get("description", "")
+        if not found:
+            raise SynthError(f"{table}: no choices for {column}")
+        result[column] = found
+    return result
+
+
+def named(column: str, value: object, labels: dict[str, dict[str, str]]) -> str:
+    label = labels.get(column, {}).get(str(value))
+    return f"{value} ({label})" if label else f"{value}"
+
+
+def written(step: str, inputs: object, labels: dict[str, dict[str, str]]) -> str:
     if inputs is None:
         return "nothing"
     if not isinstance(inputs, dict):
-        return f"value {inputs}"
+        column = "tzk_decision" if step == DECISION_STEP else ""
+        return f"value {named(column, inputs, labels)}"
     found = inputs.get("parameters")
     if not isinstance(found, dict):
         return "nothing"
-    items = [f"{k[5:]} = {v}" for k, v in found.items() if k.startswith("item/")]
+    items = [
+        f"{k[5:]} = {named(k[5:], v, labels)}"
+        for k, v in found.items()
+        if k.startswith("item/")
+    ]
     return "; ".join(items) or "an approval request (simulated, nothing is sent)"
 
 
 def build_run_page(data: Path) -> str:
     name, cents, trace = simulated_run(data)
+    labels = choice_labels()
     lines = [
         "<table>",
         "<caption>Steps of the run, simulated locally, not a flow run</caption>",
@@ -374,7 +419,8 @@ def build_run_page(data: Path) -> str:
         lines.append(
             f'<tr><th scope="row"><code>{name_html}</code><br>'
             f"{step.status}</th>"
-            f"<td><code>{html.escape(written(step.inputs))}</code></td></tr>"
+            "<td><code>"
+            f"{html.escape(written(step.name, step.inputs, labels))}</code></td></tr>"
         )
     lines += ["</tbody>", "</table>"]
     body = (

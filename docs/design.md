@@ -24,7 +24,7 @@ Power Platform parts can be edited in a browser designer. This project is meant 
 | CLI version | global tool; local tool | Local, pinned | [ADR 7](adr/0007-cli-pinned-as-local-tool.md) |
 | App | canvas by hand; model-driven XML | One small model-driven app | [ADR 8](adr/0008-no-canvas-app.md) |
 | Tables and money | one table; three tables, two money columns | Three tables; the two money columns can drift apart | [ADR 9](adr/0009-dataverse-tables-and-cents.md) |
-| Real platform | CI with a credential; a script run by hand | A script, never run so far | [ADR 10](adr/0010-proof-on-a-trial-environment.md) |
+| Real platform | CI with a credential; a script run by hand | A script, never run against an environment | [ADR 10](adr/0010-proof-on-a-trial-environment.md) |
 
 ## Design
 
@@ -60,7 +60,7 @@ The typed interfaces and every checker rule are in [spec.md](spec.md).
 | API | O(n log n) once to sort by id, O(n) per list or aging request, O(1) per lookup |
 | Solution checker | O(files plus references), apart from the lookup rule, which scans the relationships for each lookup column |
 | Flow checker | one topological sort, O(actions plus links); the sets of earlier actions are O(actions times links) |
-| Flow model run | O(actions plus links) |
+| Flow model run | O(actions times links) to load the file, then O(actions plus links) |
 | Planted defect run | O(m times (one pack plus the validators)) for m copies |
 
 ## Measured

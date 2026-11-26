@@ -15,7 +15,9 @@ def test_missing_dotnet_fails_when_ci_is_true(monkeypatch: pytest.MonkeyPatch) -
         pac_support.require_dotnet()
 
 
-def test_missing_dotnet_skips_on_a_laptop(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_missing_dotnet_skips_on_a_local_machine(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     monkeypatch.setattr(shutil, "which", lambda name: None)
     monkeypatch.delenv("CI", raising=False)
     with pytest.raises(pytest.skip.Exception, match=re.escape("dotnet is missing")):

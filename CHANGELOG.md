@@ -39,7 +39,7 @@
 - The last workflow step uploads the packed zip as a build artifact on a push to `main` of a repository that is not private (actions/upload-artifact 7.0.2, pinned by commit hash). The step has not run.
 - Files with likely names of a filled settings copy (for example `settings.json`, `deployment-settings.filled.json` or `prod.settings.json`; the patterns are in `.gitignore`) are ignored by git, apart from the committed settings file. Names such as `settings_prod.json`, `devsettings.json` or `prodSettings.json` are not, because a pattern for them would also hide files like `settings_schema.json` or `launchSettings.json`, so a filled copy belongs outside the repo. Commands run by `pac.py` set both telemetry opt-outs.
 - Commands end without a traceback when their output pipe is closed (`ledgerpower.output`).
-- A proof script, `python -m ledgerpower.proof.run`, with a dry run, redacted evidence and a teardown of what the run created, and docs/proof.md. It has never been run against an environment.
+- A proof script, `python -m ledgerpower.proof.run`, with a dry run, a typed host check, redacted evidence and a teardown of what the run created, and docs/proof.md. It has never been run against an environment.
 - `ledgerpower.mutate` leaves out only a regular file named `.DS_Store`. A folder with that name is copied and a link is refused.
 - Demo: the built component on the page with an as-of date picker, the flow diagram as SVG, a status table, a page with a simulated run, and two screenshots. `make demo-check` compares the committed pages with a fresh run. `make node-build` writes the production bundle.
 - Second benchmark: `buildBuckets` against a filter per bucket, and the bundle size (`make node-bench`).

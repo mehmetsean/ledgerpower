@@ -24,7 +24,7 @@ The column "Built" says whether the part exists in the repo today.
 | Version stamping | yes | Ran locally | `make version` (`tools/stamp_version.py`, `tests/test_stamp_version.py`) and `make pack`. `info.version` in the Swagger file and `contentVersion` in the flow definition are separate API and flow versions: `make stamp` does not write them and `make version` does not check them. No environment read a version. The `IntroducedVersion` fields stay `1.0`, higher than the solution version; the effect on an import is not known |
 | Planted defect benchmark | yes | Ran locally: the validators, and `pac solution pack` for each planted copy | `make bench` compares a new run with docs/benchmark.md and the README sentence. Rule coverage, not import coverage |
 | Demo pages in `demo/` | yes | Ran locally: built by `tools/build_demo.py` from synthbiz data and the component bundle | `make demo-check` compares the committed pages with a fresh run, `tests/test_demo.py` counts the buckets with a plain loop and `component/tests/demo.test.ts` runs the page in jsdom. A browser check is a manual step (see below) |
-| Proof script (`src/ledgerpower/proof/`) | yes | Ran locally: the dry run and tests with a fake runner. Never run against an environment | `tests/test_proof_run.py`, `tests/test_proof_config.py` and `tests/test_proof_runner.py` |
+| Proof script (`src/ledgerpower/proof/`), dry run and fake runner only | yes | Ran locally: the dry run and tests with a fake runner. Never run against an environment | `tests/test_proof_run.py`, `tests/test_proof_config.py`, `tests/test_proof_runner.py` and `tests/test_proof_branches.py` |
 | Role enforcement, row ownership, sharing | no | Written, not run yet | No step of docs/proof.md checks it. A step reads that the roles exist |
 | Swagger 2.0 definition and connector properties file (`connector/`) | yes | Checked as text | `make connector` (`ledgerpower.connectorcheck`, `tests/test_connectorcheck.py`). No tool checked it against the Swagger 2.0 specification, and no environment imported it. Spectral was not used |
 | Read-only API (`src/ledgerpower/api/`) | yes | Ran locally: in process and over a loopback socket | `tests/test_api.py`, `tests/test_api_data.py`, `tests/test_api_serve.py` and `tests/test_contract.py` |
@@ -86,6 +86,7 @@ Done on 2026-11-25 on one machine. No script in this repo repeats it.
 - A browser tool outside this repo opened both pages at 1366 and 390 px width and ran axe: no console error, no horizontal overflow, no axe violation.
 - With Playwright at 360 px width and reduced motion set, the page was as wide as the window on both pages. Tab and Enter followed the links between the pages, Tab reached the date picker, and an arrow key changed the date and the table. No request left the local files.
 - The two screenshots under docs/screenshots/ are of the run page. Their metadata was removed.
+- To repeat the check, open both pages in a browser at 360 px width. `tests/test_demo.py` checks that the pages load nothing from outside.
 
 ## Settings file compared with `create-settings`
 
@@ -112,7 +113,7 @@ What these checks do not cover:
 
 - The fake context (`component/tests/fakes.ts`) has only the dataset fields that `index.ts` reads. It is cast to the platform type, so a change in the real platform object is not caught.
 - The next page request (`loadNextPage`) is only checked as a call on the fake. Whether the real dataset keeps earlier pages when it loads the next one was not tested. Until then the totals are only known to be right for a dataset that has one page.
-- axe runs in jsdom with the `region` and `color-contrast` rules off. An axe run on the first demo page was done by hand once (see the table above); no script in this repo repeats it. jsdom has no layout, so contrast is not measured, and the component is a fragment inside a host page.
+- axe runs in jsdom with the `region` and `color-contrast` rules off. An axe run on both demo pages was done by hand once (see "Browser check of the demo pages, by hand" above); no script in this repo repeats it. jsdom has no layout, so contrast is not measured, and the component is a fragment inside a host page.
 - The dates come from a date-only column as a JavaScript date at local midnight, and the component reads the local calendar day. That reading was not checked against a real app.
 - The component shows amounts in the number format `1,234.56` with no currency, and the labels are English only.
 - `pcf-scripts` has telemetry code. The Makefile sets `PP_TOOLS_TELEMETRY_OPTOUT=1`, and the installed code turns the client off when that variable is set (check: `grep -n optOut component/node_modules/pcf-scripts/generated/pp-tooling-telemetry-node/AppInsightsConfigUtility.js`). Network traffic was not captured.
@@ -133,7 +134,7 @@ The round trip runs on the whole source folder: the scaffold from `pac solution 
 - An XML file whose root has no children, no attributes and no text is left out on both sides, because unpack does not write it.
 - Other files (not ending in `.xml`) are compared byte for byte after the byte order mark is removed and every CRLF pair is changed to LF. A lone CR stays.
 
-The test fails, and does not skip, when the environment variable `CI` is `true` and dotnet is missing. On a laptop without dotnet it skips with a message. `make test` sets `CI=true`.
+The test fails, and does not skip, when the environment variable `CI` is `true` and dotnet is missing. On a local machine without dotnet it skips with a message. `make test` sets `CI=true`.
 
 ## Error text from the CLI wrapper
 

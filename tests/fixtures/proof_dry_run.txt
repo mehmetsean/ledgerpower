@@ -1,4 +1,6 @@
 Dry run with sample values. Nothing is run, sent or written.
+[confirm the target]
+  ask: type the environment host that the console shows
 [sign in]
   run: dotnet tool run pac auth list
   run: dotnet tool run pac auth create --name ledgerpower-proof --environment <environment url> --tenant <tenant id> --applicationId <application id> --clientSecret <client secret>
@@ -25,6 +27,8 @@ Dry run with sample values. Nothing is run, sent or written.
   web: GET <environment url>api/data/v9.2/roles?$filter=name eq 'Ledgerpower Approver'&$select=roleid
   web: GET <environment url>api/data/v9.2/roles?$filter=name eq 'Ledgerpower Reader'&$select=roleid
   web: GET <environment url>api/data/v9.2/customcontrols?$filter=name eq 'tzk_Tzk.AgingBuckets'&$select=name
+[turn the flow off]
+  web: PATCH <environment url>api/data/v9.2/workflows(<flow id>)
 [load seed rows]
   web: POST <environment url>api/data/v9.2/tzk_vendors
   web: POST <environment url>api/data/v9.2/tzk_invoices
@@ -70,71 +74,50 @@ Dry run with sample values. Nothing is run, sent or written.
   web: PATCH <environment url>api/data/v9.2/workflows(<flow id>)
 [teardown: delete rows]
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 24>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 24>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 23>&$select=tzk_approvalid
   web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 23>)
   web: DELETE <environment url>api/data/v9.2/tzk_vendors(<row id 22>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 21>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 21>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 20>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 20>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 19>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 19>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 18>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 18>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 17>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 17>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 16>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 16>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 15>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 15>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 14>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 14>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 13>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 13>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 12>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 12>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 11>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 11>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 10>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 10>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 9>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 9>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 8>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 8>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 7>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 7>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 6>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 6>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 5>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 5>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 4>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 4>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 3>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 3>)
   web: GET <environment url>api/data/v9.2/tzk_approvals?$filter=_tzk_invoice_value eq <row id 2>&$select=tzk_approvalid
-  web: DELETE <environment url>api/data/v9.2/tzk_approvals(<approval id 1>)
   web: DELETE <environment url>api/data/v9.2/tzk_invoices(<row id 2>)
   web: DELETE <environment url>api/data/v9.2/tzk_vendors(<row id 1>)
 [teardown: delete connector]
