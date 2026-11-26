@@ -31,11 +31,11 @@ The column "Built" says whether the part exists in the repo today.
 | Power Fx formulas | yes | Ran locally on the open-source interpreter (`Microsoft.PowerFx.Interpreter` 1.8.1, time zone UTC and invariant culture set by the test project). Not the runtime of an app | `make fx`: the cases in `formulas/*.fx.yaml` and in `tests/aging-cases.json`, and the host and loader tests in `powerfx/LedgerPower.Fx.Tests` |
 | Formulas inside an app or a Dataverse formula column | no | Never run | Not planned for v0.1 |
 | Environment variable definitions and connection references of the flow | yes | Checked as text. Packed by the CLI | `make flow` ties the flow to them, `make pack` checks that the zip holds them, and the round trip keeps them. No environment read them |
-| Deployment settings file | no | Planned: Checked as text; `create-settings` Ran locally (see below) | Planned cross-reference checker |
+| Deployment settings file (`solution/deployment-settings.json`) | yes | Checked as text; `create-settings` ran locally (see below) | `make settings` (`ledgerpower.settings`, `tests/test_settings.py`) and `tests/test_settings_cli.py`. No import read the file |
 
 ## CLI commands tried
 
-Only the pack, unpack, telemetry, flow packing and component `dotnet build` rows are repeated by a script (`tests/test_roundtrip_cli.py`, `make tools`, `make pack`). Every other row with a Label that says "observed once, not reproduced by a script" was typed by hand once. The numbers in them (option value prefixes 80476 and 51290, version 1.0.0.3) are what was seen on that run.
+Only the pack, unpack, telemetry, flow packing, `create-settings --solution-folder` and component `dotnet build` rows are repeated by a script (`tests/test_roundtrip_cli.py`, `tests/test_settings_cli.py`, `make tools`, `make pack`). Every other row with a Label that says "observed once, not reproduced by a script" was typed by hand once. The numbers in them (option value prefixes 80476 and 51290, version 1.0.0.3) are what was seen on that run.
 
 Tried on one machine (macOS, arm64) with Power Platform CLI 2.16.1 (`.config/dotnet-tools.json`), .NET SDK 11.0.100 (`global.json`) and no sign-in profile (`dotnet tool run pac auth list` printed "No profiles were found on this computer"). Run each command from the repo root as `dotnet tool run pac <command>`.
 
@@ -50,7 +50,9 @@ Tried on one machine (macOS, arm64) with Power Platform CLI 2.16.1 (`.config/dot
 | `solution version --revisionversion 3` | `Version` 1.0 became 1.0.0.3 | Ran locally (scratch copy); observed once, not reproduced by a script |
 | `solution version --strategy Solution` | Version 1.0.0.3 became 1.0.1.0 | Ran locally (scratch copy); observed once, not reproduced by a script |
 | `solution version` with `--buildversion` (four forms tried) | Failed every time with "Must provide either --buildversion or --revisionversion or --strategy". Not investigated further | Ran locally (failed); observed once, not reproduced by a script |
-| `solution create-settings --solution-folder <src>` and `--solution-zip <zip>` | Wrote a settings file with `EnvironmentVariables`, `ConnectionReferences` and `CopilotAgents`, all empty arrays for this solution | Ran locally; observed once, not reproduced by a script |
+| `solution create-settings --solution-folder solution/src --settings-file <file>` | With no sign-in profile it exits 0 and writes `EnvironmentVariables`, `ConnectionReferences` and `CopilotAgents` (empty). See the section below for the fields | Ran locally; `tests/test_settings_cli.py` repeats it |
+| `solution create-settings --solution-zip <zip> --settings-file <file>` on a zip packed from `solution/src` | Wrote a file with the same content as the folder form | Ran locally; observed once, not reproduced by a script |
+| `solution create-settings` on the empty scaffold, folder and zip | Wrote the three arrays, all empty | Ran locally; observed once, not reproduced by a script |
 | `pcf init --namespace Tzk --name AgingBuckets --template dataset --run-npm-install false --outputDirectory component` | Wrote `package.json`, `component.pcfproj` (named after the output folder), `pcfconfig.json`, `tsconfig.json`, `eslint.config.mjs`, a `.gitignore` file and an `AgingBuckets` folder with a manifest and an `index.ts` stub. No npm run. The project file asks for the NuGet package `Microsoft.PowerApps.MSBuild.Pcf` with the version range `1.*`; it was never restored here | Ran locally; observed once, not reproduced by a script |
 | `pcf version --patchversion 5` | The control version in the manifest went from 0.0.1 to 0.0.5. `--strategy` together with `--patchversion` is refused ("but not both") | Ran locally (scratch folder); observed once, not reproduced by a script |
 | `connector init --connection-template NoAuth --generate-script-file --generate-settings-file` | Wrote `apiProperties.json`, `script.csx` and `settings.json` | Ran locally (scratch folder); observed once, not reproduced by a script |
@@ -71,6 +73,18 @@ Other things seen:
 - The CLI package is built for .NET 10 (its tool folder is `net10.0`) and ran on the .NET 11.0.0 runtime with no roll forward variable set.
 - The YAML source layout: `solution unpack help` lists no option for a source format, and no other local command was found that writes that layout. The pages that describe it name Git integration and `pac solution clone`, which need an environment. See [ADR 1](adr/0001-xml-solution-layout.md).
 - A pack that succeeds does not show that an import succeeds.
+
+## Settings file compared with `create-settings`
+
+`solution/deployment-settings.json` is not the output of the CLI. It holds only the fields that the Microsoft page on deployment settings files shows in its example: `SchemaName` and `Value` for a variable, `LogicalName`, `ConnectionId` and `ConnectorId` for a connection reference (https://learn.microsoft.com/power-platform/alm/conn-ref-env-variables-build-tools, read 2026-11-25).
+
+What the CLI wrote for this solution (`tests/test_settings_cli.py` repeats the folder form):
+
+- The same two variables and the same two connection references, with the same connector ids and empty `ConnectionId` and `Value` texts.
+- Per variable also `Name`, `TypeId` and `IsRequired`, and `DefaultValue` for the one variable that has a default.
+- An empty top level array `CopilotAgents`.
+
+So the file the CLI writes gets findings from `make settings`, which allows the shorter shape only. Whether `pac solution import --settings-file` accepts the shorter file, or an empty `Value` for a variable, was never run. A filled copy for an import belongs outside the repo.
 
 ## Component checks
 
