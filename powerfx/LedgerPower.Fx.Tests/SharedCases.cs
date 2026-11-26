@@ -33,7 +33,8 @@ public static class SharedCases
             return new AgingCases(labels, cases);
         }
         catch (Exception error) when (error
-            is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            is JsonException or KeyNotFoundException or InvalidOperationException or FormatException
+            or ArgumentException)
         {
             throw new LoadException("case file: bad JSON or wrong shape");
         }

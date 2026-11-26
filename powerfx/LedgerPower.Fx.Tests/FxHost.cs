@@ -38,7 +38,11 @@ public static class FxHost
         var config = new RuntimeConfig(ReadOnlySymbolValues.NewFromRecord(
             symbols, RecordValue.NewRecordFromFields(values)));
         config.SetTimeZone(zone ?? TimeZoneInfo.Utc);
-        config.SetCulture(culture ?? CultureInfo.InvariantCulture);
+        if (culture is not null)
+        {
+            config.SetCulture(culture);
+        }
+
         var result = await check.GetEvaluator().EvalAsync(CancellationToken.None, config);
         return result switch
         {

@@ -56,6 +56,42 @@ public sealed class SharedCaseTests
         }
     }
 
+    [Fact]
+    public void ALoneSurrogateInTheCaseTextIsALoadError()
+    {
+        var text = "{\"a\": \"" + (char)0xd800 + "\"}";
+        var error = Assert.Throws<LoadException>(() => SharedCases.Parse(text));
+        Assert.Equal("case file: bad JSON or wrong shape", error.Message);
+    }
+
+    [Theory]
+    [InlineData(1)]
+    [InlineData(2)]
+    [InlineData(3)]
+    public void RandomCaseTextOnlyEverGivesALoadError(int seed)
+    {
+        var random = new Random(seed);
+        var good = File.ReadAllText(SharedCases.FilePath);
+        var refused = 0;
+        for (var round = 0; round < 3000; round++)
+        {
+            var noise = string.Concat(Enumerable.Range(0, random.Next(1, 30))
+                .Select(_ => LoaderTests.Pieces[random.Next(LoaderTests.Pieces.Length)]));
+            var at = random.Next(good.Length);
+            var text = round % 2 == 0 ? noise : good[..at] + noise + good[at..];
+            try
+            {
+                SharedCases.Parse(text);
+            }
+            catch (LoadException)
+            {
+                refused++;
+            }
+        }
+
+        Assert.True(refused > 2000);
+    }
+
     [Theory]
     [InlineData("""{"labels": {}, "cases": []}""", "case file: no cases or a bucket with no label")]
     [InlineData(

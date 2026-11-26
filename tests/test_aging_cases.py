@@ -57,15 +57,17 @@ def test_labels_match_the_case_file() -> None:
 
 def test_the_api_matches_the_case_file() -> None:
     for case in CASES["cases"]:
-        as_of = date.fromisoformat(case["asOf"])
         due = date.fromisoformat(case["dueDate"])
         item = Invoice("I1", "V1", "N1", date.min, due, 700, None)
         store = Store((item,), {}, {})
         report = aging_report(store, {"as_of": case["asOf"]})
         buckets = cast(list[dict[str, object]], report["buckets"])
-        filled = [(b["key"], b["label"]) for b in buckets if b["count"] == 1]
-        assert filled == [(case["bucket"], CASES["labels"][case["bucket"]])], as_of
-        assert (as_of - due).days == case["daysPastDue"]
+        got = [(b["key"], b["label"], b["count"], b["total_cents"]) for b in buckets]
+        want = [
+            (key, label, 1, 700) if key == case["bucket"] else (key, label, 0, 0)
+            for key, label in CASES["labels"].items()
+        ]
+        assert got == want, case["name"]
 
 
 def test_five_invoices_by_hand() -> None:

@@ -47,6 +47,38 @@ public sealed class HostTests
         Assert.Equal(false, await FxHost.EvaluateAsync(SamePerson(), inputs, culture: turkish));
     }
 
+    [Fact]
+    public async Task TheDefaultCultureIsInvariantOnATurkishMachine()
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            var inputs = Inputs(("enteredBy", "I"), ("approver", "i"));
+            Assert.Equal(true, await FxHost.EvaluateAsync(SamePerson(), inputs));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
+    [Fact]
+    public async Task ADecimalPointIsReadTheSameOnATurkishMachine()
+    {
+        var before = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("tr-TR");
+        try
+        {
+            var inputs = Inputs(("dueDate", null), ("asOf", null));
+            Assert.Equal(1.5m, await FxHost.EvaluateAsync(Days("If(true, 1.5, 0)"), inputs));
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = before;
+        }
+    }
+
     [Theory]
     [InlineData("DateDiff(dueDate, missing, TimeUnit.Days)", "Probe: the formula does not type check")]
     [InlineData("\"text\"", "Probe: the formula does not return the declared type")]

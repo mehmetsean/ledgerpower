@@ -21,7 +21,13 @@ public static partial class FormulaLoader
             throw new LoadException("the formula folder is missing");
         }
 
-        var entries = Directory.GetFileSystemEntries(folder).Order(StringComparer.Ordinal).ToList();
+        var full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
+        if (new DirectoryInfo(full).LinkTarget is not null)
+        {
+            throw new LoadException("the formula folder is a link");
+        }
+
+        var entries = Entries(full);
         if (entries.Count == 0)
         {
             throw new LoadException("the formula folder is empty");
@@ -33,6 +39,18 @@ public static partial class FormulaLoader
         }
 
         return entries.Select(Load).ToList();
+    }
+
+    private static List<string> Entries(string folder)
+    {
+        try
+        {
+            return Directory.GetFileSystemEntries(folder).Order(StringComparer.Ordinal).ToList();
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
+        {
+            throw new LoadException("cannot read the formula folder");
+        }
     }
 
     public static FormulaFile Load(string path)
@@ -65,7 +83,7 @@ public static partial class FormulaLoader
         {
             throw new LoadException($"{file}: bad YAML at line {error.Start.Line}");
         }
-        catch (InvalidOperationException)
+        catch (Exception error) when (error is InvalidOperationException or ArgumentException)
         {
             throw new LoadException($"{file}: bad YAML");
         }
@@ -184,7 +202,7 @@ public static partial class FormulaLoader
         var text = Scalar(node, file, where);
         if (!NamePattern().IsMatch(text))
         {
-            throw new LoadException($"{file}: {where} must be 1 to 32 letters or digits");
+            throw new LoadException($"{file}: {where} must be 1 to 32 letters or digits, a letter first");
         }
 
         return text;

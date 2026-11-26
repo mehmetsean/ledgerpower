@@ -21,20 +21,23 @@ The interpreter is not the runtime of a canvas app or of Dataverse. A passing ca
 - The as-of date is an input. The loader lets a formula call only `Blank`, `DateDiff`, `If`, `IsBlank`, `Lower` and `Or`, so a formula that calls `Today()` or `Now()` is refused (`LoaderTests.cs`). It also refuses comments, quoted names, string interpolation and non-ASCII characters outside quoted text.
 - Amounts are whole cents, passed as the Power Fx decimal type. A number in a case file is a whole number of at most 15 digits.
 - A file is at most 20000 bytes, with no anchors, aliases or tags.
+- The formulas folder must not be a link; its parent folders are not checked. A formula file or the case file must not be a link.
+- A file of size zero is refused before it is opened, which covers an empty file, a named pipe and `/dev/null` (`LoaderTests.cs`). A file swapped for a pipe after that check is not covered.
+- One UTF-8 byte order mark at the start of a file is dropped.
 
 ## What the host sets, and why
 
 Each of the three behaviors below has a test in `HostTests.cs`.
 
-- Time zone UTC. With the zone `America/New_York`, `DateDiff` from 2026-03-01 to 2026-03-31 gave 29 days, not 30. The test project passes UTC to the interpreter.
+- Time zone UTC. With the zone `America/New_York`, `DateDiff` from 2026-03-01 to 2026-03-31 gave 29 days, not 30. The test project passes UTC to the interpreter unless a test passes another zone. `ZoneDefaultTests.cs` sets the machine zone of the test process to `America/New_York` and expects 30.
 - A guard for blank dates. `DateDiff` with a blank first date gave a number above 40000, so `DaysPastDue` returns blank when either date is blank.
-- Invariant culture. With the culture `tr-TR`, `SamePersonCheck` on `I` and `i` returned false. The test project passes the invariant culture.
+- Invariant culture. With the culture `tr-TR`, `SamePersonCheck` on `I` and `i` returned false. The test project sets the invariant culture on the parser, and a run uses it unless a test passes another culture. Two tests set the culture of the thread to `tr-TR`, pass none, and expect `I` and `i` to be equal and `1.5` to be read as one and a half.
 
 What an app does in these three cases is not checked. A host in an app has to be tried for each of them.
 
-## One case file for three implementations
+## One case file for the tests of three implementations
 
-`tests/aging-cases.json` holds hand-derived days, bucket keys and bucket labels. The formulas `DaysPastDue` and `BucketLabel` (`SharedCaseTests.cs`), the component code `aging.ts` (`component/tests/aging.test.ts`) and the Python code, including the aging report of the API (`tests/test_aging_cases.py`), each read it. The other two formulas have cases in their own files only, and no test compares them with the flow.
+`tests/aging-cases.json` holds hand-derived days, bucket keys and bucket labels. The tests of the formulas `DaysPastDue` and `BucketLabel` (`SharedCaseTests.cs`), of the component code `aging.ts` (`component/tests/aging.test.ts`) and of the Python code, including the aging report of the API (`tests/test_aging_cases.py`), each read the case file. The formulas, `aging.ts` and `aging.py` do not read it. The other two formulas have cases in their own files only, and no test compares them with the flow.
 
 ## Consequences
 

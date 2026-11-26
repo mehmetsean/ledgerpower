@@ -17,6 +17,11 @@ public static class TextFile
                 throw new LoadException($"{name}: the file is a link");
             }
 
+            if (info.Length == 0)
+            {
+                throw new LoadException($"{name}: the file is empty or not a regular file");
+            }
+
             using var stream = info.OpenRead();
             var buffer = new byte[MaxBytes + 1];
             var length = stream.ReadAtLeast(buffer, buffer.Length, throwOnEndOfStream: false);
@@ -26,15 +31,17 @@ public static class TextFile
             }
 
             var strict = new UTF8Encoding(false, throwOnInvalidBytes: true);
-            return strict.GetString(buffer, 0, length);
-        }
-        catch (Exception error) when (error is IOException or UnauthorizedAccessException)
-        {
-            throw new LoadException($"{name}: cannot read the file");
+            var text = strict.GetString(buffer, 0, length);
+            return text.StartsWith('\uFEFF') ? text[1..] : text;
         }
         catch (DecoderFallbackException)
         {
             throw new LoadException($"{name}: the file is not UTF-8 text");
+        }
+        catch (Exception error) when (error
+            is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            throw new LoadException($"{name}: cannot read the file");
         }
     }
 }
