@@ -180,6 +180,39 @@ def extra_entries(archive: zipfile.ZipFile, source: Path) -> list[str]:
     return problems
 
 
+def solution_stamp(root: ET.Element) -> tuple[str, list[str]]:
+    notes = root.findall("SolutionManifest/Descriptions/Description")
+    version = root.findtext("SolutionManifest/Version", "")
+    return version, [n.get("description", "") for n in notes]
+
+
+def control_version(root: ET.Element) -> str:
+    node = root.find("control")
+    return "" if node is None else node.get("version", "")
+
+
+def check_stamps(
+    archive: zipfile.ZipFile,
+    source: Path,
+    manifest: Path,
+    solution: ET.Element,
+    control: str,
+) -> list[str]:
+    problems = []
+    path = source / "Other" / "Solution.xml"
+    wanted = solution_stamp(parse_source(path, "the solution file in the source"))
+    found = solution_stamp(solution)
+    if found[0] != wanted[0]:
+        problems.append("the solution version in the zip differs from the source")
+    if found[1] != wanted[1]:
+        problems.append("the solution description in the zip differs from the source")
+    built = read_xml(archive, f"Controls/{control}/ControlManifest.xml")
+    given = parse_source(manifest, "the component manifest")
+    if control_version(built) != control_version(given):
+        problems.append("the component version in the zip differs from the source")
+    return problems
+
+
 def control_name(manifest: Path, prefix: str) -> str:
     node = parse_source(manifest, "the component manifest").find("control")
     if node is None:
@@ -253,6 +286,7 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
                 read_entry(archive, f"Controls/{control}/{name}")
             problems += check_flow_parts(archive, source, custom, roots)
             problems += extra_entries(archive, source)
+            problems += check_stamps(archive, source, manifest, solution, control)
         except ZipCheckError as error:
             problems.append(clean(str(error), 120))
     return problems

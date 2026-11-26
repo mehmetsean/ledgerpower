@@ -1,5 +1,6 @@
 import io
 import tempfile
+import xml.etree.ElementTree as ET
 import zipfile
 from collections.abc import Callable
 from pathlib import Path
@@ -9,6 +10,7 @@ import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
+from ledgerpower.notice import NOTICE
 from ledgerpower.zipcheck import MAX_ENTRY_BYTES, check_zip, main
 from tests.solution_support import ROOT, SOURCE
 
@@ -21,6 +23,9 @@ APP_FILE = "AppModules/tzk_ledgerpower/AppModule.xml"
 MAP_FILE = "AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml"
 FLOW_ENTRY = "Workflows/InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json"
 FLOW_ID = "{912307ca-68ed-5833-842f-7f72c9b39b56}"
+VERSION = "0.1.0.0"
+CONTROL_VERSION = "0.1.0"
+BUILT_MANIFEST = f'<manifest><control version="{CONTROL_VERSION}" /></manifest>'
 VARIABLES = ["tzk_approvalthresholdcents", "tzk_approveremail"]
 REFERENCES = ["tzk_ledgerpower_approvals", "tzk_ledgerpower_dataverse"]
 
@@ -64,6 +69,8 @@ def solution(
     site_map: str = "tzk_ledgerpower",
     flow_id: str = FLOW_ID,
     variables: list[str] = VARIABLES,
+    version: str = VERSION,
+    notes: tuple[str, ...] = (NOTICE,),
 ) -> str:
     item = f'<RootComponent type="{root_type}" schemaName="{name}" />'
     if site_map:
@@ -74,8 +81,10 @@ def solution(
         item += f'<RootComponent type="29" id="{flow_id}" />'
     for variable in variables:
         item += f'<RootComponent type="380" schemaName="{variable}" />'
+    texts = "".join(f'<Description description="{n}" />' for n in notes)
     return (
-        "<ImportExportXml><SolutionManifest><RootComponents>"
+        f"<ImportExportXml><SolutionManifest><Version>{version}</Version>"
+        f"<Descriptions>{texts}</Descriptions><RootComponents>"
         f"{item}</RootComponents></SolutionManifest></ImportExportXml>"
     )
 
@@ -84,7 +93,7 @@ def make_zip(path: Path, skip: str = "", extra: str = "", **parts: str | bytes) 
     entries: dict[str, str | bytes] = {
         "customizations.xml": customizations(),
         "solution.xml": solution(),
-        f"Controls/{CONTROL}/ControlManifest.xml": "<manifest />",
+        f"Controls/{CONTROL}/ControlManifest.xml": BUILT_MANIFEST,
         f"Controls/{CONTROL}/bundle.js": "x",
         APP_FILE: "<AppModule />",
         MAP_FILE: "<AppModuleSiteMap />",
@@ -108,6 +117,49 @@ def run(path: Path) -> list[str]:
 
 def test_a_zip_with_everything_passes(tmp_path: Path) -> None:
     assert run(make_zip(tmp_path / "a.zip")) == []
+
+
+@pytest.mark.parametrize(
+    ("part", "text", "problem"),
+    [
+        (
+            "solution.xml",
+            solution(version="1.0"),
+            "the solution version in the zip differs from the source",
+        ),
+        (
+            "solution.xml",
+            solution(notes=()),
+            "the solution description in the zip differs from the source",
+        ),
+        (
+            "solution.xml",
+            solution(notes=("All rights reserved.",)),
+            "the solution description in the zip differs from the source",
+        ),
+        (
+            f"Controls/{CONTROL}/ControlManifest.xml",
+            '<manifest><control version="0.0.1" /></manifest>',
+            "the component version in the zip differs from the source",
+        ),
+        (
+            f"Controls/{CONTROL}/ControlManifest.xml",
+            "<manifest />",
+            "the component version in the zip differs from the source",
+        ),
+    ],
+)
+def test_another_version_or_description_is_found(
+    tmp_path: Path, part: str, text: str, problem: str
+) -> None:
+    assert run(make_zip(tmp_path / "a.zip", **{part: text})) == [problem]
+
+
+def test_source_solution_carries_the_full_notice() -> None:
+    root = ET.parse(SOURCE / "Other" / "Solution.xml").getroot()
+    found = root.findall("SolutionManifest/Descriptions/Description")
+    assert [d.get("description") for d in found] == [NOTICE]
+    assert NOTICE in (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def test_source_has_three_tables_and_three_roles() -> None:
