@@ -127,7 +127,7 @@ def test_the_approval_request_names_no_amount_and_no_vendor() -> None:
 
 def test_every_copy_of_the_disclaimer_is_the_same_text() -> None:
     assert "assurance" in DISCLAIMER
-    for name in ("README.md", "docs/spec.md", "demo/index.html"):
+    for name in ("README.md", "docs/spec.md", "demo/index.html", "demo/run.html"):
         assert DISCLAIMER in read(name), name
     found = []
     for path in sorted(ROOT.rglob("*")):
@@ -139,7 +139,8 @@ def test_every_copy_of_the_disclaimer_is_the_same_text() -> None:
             short = text.count("Decision support only.")
             assert short == text.count(DISCLAIMER), str(inside)
             found += [str(inside)] * short
-    assert sorted(found) == ["README.md", "demo/index.html", "docs/spec.md"]
+    pages = ["demo/index.html", "demo/run.html"]
+    assert sorted(found) == ["README.md", *pages, "docs/spec.md"]
 
 
 def test_adr_names_tests_that_exist() -> None:

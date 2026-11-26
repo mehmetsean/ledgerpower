@@ -13,7 +13,7 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 NODE_DIR := component
 FX_DIR := powerfx/LedgerPower.Fx.Tests
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write demo demo-check node-bench node-bench-write node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write readme demo demo-check node-bench node-bench-write node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
@@ -43,7 +43,7 @@ lint:
 	$(VENV)/bin/ruff check . && $(VENV)/bin/ruff format --check .
 
 types:
-	$(VENV)/bin/mypy --strict src tests tools benchmarks
+	$(VENV)/bin/mypy --strict src tests tools benchmarks scripts
 
 dashes:
 	@! LC_ALL=C git grep -nIP --untracked '$(DASHRE)' -- .
@@ -117,4 +117,8 @@ node-bench-write:
 	$(MAKE) node-build
 	cd $(NODE_DIR) && node bench/run.mjs --write
 
-check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build demo-check node-bench pack bench
+readme:
+	$(MAKE) node-build
+	$(VENV)/bin/python -m scripts.reproduce_readme --check
+
+check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build demo-check node-bench pack bench readme
