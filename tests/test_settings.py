@@ -259,7 +259,7 @@ def test_findings_do_not_print_the_filled_in_texts() -> None:
 
 def test_a_hostile_name_is_escaped_and_cut() -> None:
     value = good()
-    value[VARS].append({"SchemaName": "\x1b‮" + "a" * 500, "Value": ""})
+    value[VARS].append({"SchemaName": "\x1b\u202e" + "a" * 500, "Value": ""})
     message = check_settings(value, SOURCE)[0].message
     assert message.isascii() and message.isprintable()
     assert len(message) < 130
