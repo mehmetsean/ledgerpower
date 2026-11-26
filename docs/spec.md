@@ -34,7 +34,7 @@ Vendor invoices at or above a threshold need a second person to approve them bef
 4. A custom connector: a Swagger 2.0 definition and a properties file for a small read-only API over the synthetic data. Built: the two files in `connector/` and the API in `src/ledgerpower/api/` with tests. No connector was created from them.
 5. A Power Automate cloud flow definition: when an invoice row is created at or above the threshold, start an approval, write the decision to `tzk_approval`, update the invoice status, and take a failure path when a step fails. Built: the flow file in `solution/src/Workflows/`, which was never imported or run (ADR 4).
 6. Power Fx formulas kept as text with test cases, run by the open-source interpreter. Built: the four files in `formulas/` and the test project in `powerfx/` (ADR 5). They never ran in an app.
-7. Release files: environment variable definitions, connection references, a deployment settings file, version stamping, and CI that packs the solution and keeps the zip as a build artifact. Built: the two variable definitions and two connection references that the flow needs, the settings file, version stamping and the packing step in CI. The upload of the zip in CI is planned.
+7. Release files: environment variable definitions, connection references, a deployment settings file, version stamping, and CI that packs the solution and keeps the zip as a build artifact. Built: the two variable definitions and two connection references that the flow needs, the settings file, version stamping, and the packing step and zip upload step in CI. The upload step has not run.
 8. A proof script and a click list that the repo owner can run once on an environment the owner controls, and a README that keeps the three labels apart.
 
 ## v0.2 (planned, not built)
@@ -230,7 +230,7 @@ A first page is built: `make demo` writes `demo/index.html`, open invoices by ag
 
 ## CI
 
-One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `solution` (writes the table and role files in check mode and runs the checker), `connector` (checks the two connector files), `flow` (checks the flow file), `settings` (checks the deployment settings file), `version` (checks that the stamped versions equal `VERSION`), `fx` (locked restore, `dotnet format` check and `dotnet test` of the formula tests), `node-lint`, `node-types`, `node-test`, `node-build` and `pack` (`dotnet build` of the solution project with the component, then a check of the zip) and `bench` (the planted defect benchmark in check mode), plus `node-version` as a first step. Planned: uploading the zip as an artifact, and `readme`. No job holds a Power Platform credential.
+One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `solution` (writes the table and role files in check mode and runs the checker), `connector` (checks the two connector files), `flow` (checks the flow file), `settings` (checks the deployment settings file), `version` (checks that the stamped versions equal `VERSION`), `fx` (locked restore, `dotnet format` check and `dotnet test` of the formula tests), `node-lint`, `node-types`, `node-test`, `node-build` and `pack` (`dotnet build` of the solution project with the component, then a check of the zip) and `bench` (the planted defect benchmark in check mode), plus `node-version` as a first step. Planned: `readme`. No job holds a Power Platform credential. After `pack`, a step uploads the zip as a build artifact (actions/upload-artifact, pinned by commit hash) when the repository is public; a private repository skips it. That step has not run.
 
 ## ADR list (docs/adr/)
 
@@ -272,7 +272,7 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 - The component is tested in jsdom. It was not tested inside an app host, and a test in a plain browser page is planned. Real dataset paging, sorting, column metadata and theming are untested.
 - The connector is not created in any environment and is not tested there. Its policy, throttling and connection sharing are not tested. No tool checked the Swagger file against the Swagger 2.0 specification.
 - The API runs on one machine: one shared key, no TLS, no rate limit, data loaded once at start.
-- The CI branch that runs on `ubuntu-latest` (setup-uv, setup-dotnet and setup-node) has never run.
+- The CI branch that runs on `ubuntu-latest` (setup-uv, setup-dotnet, setup-node and the upload of the zip) has never run.
 - The planted defect numbers come from defects that we chose or picked, on one seed, and say nothing about the service (docs/benchmark.md). Numbers for benchmark 2 are planned.
 
 ## License and data

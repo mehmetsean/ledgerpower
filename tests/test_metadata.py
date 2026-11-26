@@ -49,9 +49,29 @@ def test_nuget_sources_are_cleared_and_only_nuget_org_is_mapped() -> None:
 def test_workflow_actions_are_pinned_to_full_hashes() -> None:
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     uses = re.findall(r"uses: (\S+)", text)
-    assert len(uses) == 4
+    assert len(uses) == 5
     assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uses)
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
+
+
+def test_the_zip_is_uploaded_only_when_the_repo_is_not_private() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    steps = [s for s in re.split(r"(?m)^      - ", text) if "upload-artifact@" in s]
+    assert len(steps) == 1
+    first = steps[0].splitlines()[0]
+    assert first == "if: ${{ !github.event.repository.private }}"
+    assert "          path: solution/bin/Debug/ledgerpower.zip\n" in steps[0]
+    assert "          if-no-files-found: error\n" in steps[0]
+    assert text.index("run: make pack") < text.index("upload-artifact@")
+
+
+def test_every_setup_or_upload_action_skips_a_private_repo() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    steps = [s for s in re.split(r"(?m)^      - ", text) if "uses: " in s]
+    others = [s for s in steps if "actions/checkout@" not in s]
+    assert len(others) == 4
+    wanted = "if: ${{ !github.event.repository.private }}\n"
+    assert all(s.startswith(wanted) for s in others)
 
 
 def test_python_install_uses_hashes() -> None:
