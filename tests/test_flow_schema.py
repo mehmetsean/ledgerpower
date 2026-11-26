@@ -115,7 +115,7 @@ def test_schema_finds_a_broken_definition(
 
 def test_schema_errors_are_escaped_cut_and_capped() -> None:
     doc = definition()
-    name = "‮" + "a" * 500
+    name = "\u202e" + "a" * 500
     doc["actions"] = {f"{name}{n}": {"type": 1} for n in range(40)}
     errors = schema_errors(doc)
     assert len(errors) == 20

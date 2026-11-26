@@ -11,6 +11,7 @@ from hypothesis import strategies as st
 from ledgerpower.flowsim import (
     MAX_ACTIONS,
     MAX_DEPTH,
+    MAX_DIGITS,
     MAX_EXPRESSION,
     MAX_TEXT,
     ActionResult,
@@ -339,6 +340,12 @@ def test_model_refuses_other_expression_forms(expression: str, message: str) -> 
         evaluate(expression, SCOPE)
 
 
+def test_model_longest_number_is_accepted() -> None:
+    digits = "9" * MAX_DIGITS
+    assert evaluate(f"@coalesce({digits})", {}) == int(digits)
+    assert MAX_DIGITS == 15
+
+
 def test_model_expression_length_limit() -> None:
     start, end = "@concat('", "')"
     fits = start + "a" * (MAX_EXPRESSION - len(start) - len(end)) + end
@@ -385,17 +392,21 @@ def test_model_refuses_wrong_values(expression: str, message: str) -> None:
 
 @pytest.mark.parametrize("scope", [{}, {"parameters": [], "actions": "x"}])
 def test_model_wrong_scope_is_a_flow_error(scope: Mapping[str, object]) -> None:
-    for expression in ("@parameters('a')", "@outputs('a')"):
-        with pytest.raises(FlowError):
+    for expression, kind in (
+        ("@parameters('a')", "parameter"),
+        ("@outputs('a')", "finished action"),
+    ):
+        message = f"no {kind} named a"
+        with pytest.raises(FlowError, match=f"^{re.escape(message)}$"):
             evaluate(expression, scope)
     assert evaluate("@triggerOutputs()", scope) is None
 
 
 def test_model_error_text_is_escaped_and_cut() -> None:
-    with pytest.raises(FlowError) as caught:
-        evaluate("@parameters('‮\n" + "a" * 500 + "')", SCOPE)
-    assert str(caught.value).startswith("no parameter named \\u202e\\naaa")
-    assert len(str(caught.value)) == len("no parameter named ") + 80
+    message = "no parameter named \\u202e\\n" + "a" * 72
+    assert len(message) == len("no parameter named ") + 80
+    with pytest.raises(FlowError, match=f"^{re.escape(message)}$"):
+        evaluate("@parameters('\u202e\n" + "a" * 500 + "')", SCOPE)
 
 
 Change = Any
@@ -604,6 +615,22 @@ def test_model_every_condition_must_hold() -> None:
     assert not run(two(no, yes), invoice(), {}).fired
 
 
+def test_model_approval_is_asked_of_the_approver_parameter() -> None:
+    changed = definition()
+    changed["parameters"]["Approver email (tzk_approveremail)"]["defaultValue"] = "x"
+    trace = run(changed, invoice(), {})
+    asked: Any = next(step.inputs for step in trace.steps if step.name == WAIT)
+    assert asked["parameters"] == {
+        "approvalType": "Basic",
+        "WebhookApprovalCreationInput/title": "Approve invoice INV-1",
+        "WebhookApprovalCreationInput/assignedTo": "x",
+        "WebhookApprovalCreationInput/details": (
+            f"Entered by {ENTERED}. "
+            "The person who entered an invoice may not approve it."
+        ),
+    }
+
+
 def test_model_runs_in_run_after_order_not_file_order() -> None:
     changed = definition()
     changed["actions"] = dict(reversed(list(changed["actions"].items())))
@@ -778,8 +805,11 @@ def test_model_random_definitions_never_raise_other_errors(
     first: object, second: object
 ) -> None:
     for doc in ({"actions": first, "triggers": second}, {str(first): second}):
-        with pytest.raises(FlowError):
+        try:
             run(doc, {}, {})
+        except FlowError:
+            continue
+        raise AssertionError("the definition was accepted")
 
 
 def test_model_every_test_name_says_it_is_a_model() -> None:

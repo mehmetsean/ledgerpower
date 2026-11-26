@@ -124,9 +124,9 @@ def check_flow_parts(
         except ReadError:
             raise ZipCheckError("a flow file in the source cannot be read") from None
         if entry not in archive.namelist():
-            problems.append(f"entry {entry} is missing")
+            problems.append(f"entry {clean(entry, 120)} is missing")
         elif read_entry(archive, entry) != wanted:
-            problems.append(f"entry {entry} differs from the source")
+            problems.append(f"entry {clean(entry, 120)} differs from the source")
     found = sorted(r.get("id", "") for r in roots if r.get("type") == "29")
     if found != sorted(flow_id for _, flow_id in flows):
         problems.append("the flows are not the root components of the zip")
@@ -153,10 +153,11 @@ def control_name(manifest: Path, prefix: str) -> str:
 
 
 def root_name(archive: zipfile.ZipFile, entry: str, tag: str) -> list[str]:
+    shown = clean(entry, 120)
     if entry not in archive.namelist():
-        return [f"entry {entry} is missing"]
+        return [f"entry {shown} is missing"]
     if read_xml(archive, entry).tag != tag:
-        return [f"entry {entry} has no {tag} root"]
+        return [f"entry {shown} has no {tag} root"]
     return []
 
 

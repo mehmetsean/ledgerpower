@@ -50,6 +50,7 @@ AUTHENTICATION = "@parameters('$authentication')"
 CONNECTOR_TYPES = ("OpenApiConnection", "OpenApiConnectionWebhook")
 BUILT_IN = ("$connections", "$authentication")
 VARIABLE_TYPES = {"String": "100000000", "Float": "100000001"}
+DEFAULT_TYPES: dict[str, tuple[type, ...]] = {"String": (str,), "Float": (int, float)}
 VARIABLE_NAME = re.compile(r"tzk_[a-z0-9_]+")
 DURATION = re.compile(r"P[0-9]{1,3}D|PT[0-9]{1,3}H")
 FLOW_NAME = re.compile(
@@ -124,6 +125,13 @@ def finite(text: str) -> float:
     return value
 
 
+def whole(text: str) -> int:
+    value = int(text)
+    if abs(value) > sys.float_info.max:
+        raise ValueError(text)
+    return value
+
+
 def no_constant(text: str) -> None:
     raise ValueError(text)
 
@@ -139,6 +147,7 @@ def read_flow(path: Path) -> tuple[str, str] | dict[str, Any]:
             object_pairs_hook=unique_pairs,
             parse_constant=no_constant,
             parse_float=finite,
+            parse_int=whole,
         )
     except DuplicateKey as error:
         return "flow-json", f"key {clean(str(error))} repeats"
@@ -186,6 +195,13 @@ def operation_key(step: object) -> tuple[str, str]:
     return api.removeprefix(API_PREFIX), name
 
 
+def is_approval(step: object) -> bool:
+    return mapping(step).get("type") in CONNECTOR_TYPES and operation_key(step) == (
+        APPROVALS,
+        APPROVAL_OPERATION,
+    )
+
+
 class FlowChecker:
     def __init__(self, path: Path, root: Path) -> None:
         self.path = path
@@ -220,6 +236,8 @@ class FlowChecker:
         parameters = self.check_parameters(definition.get("parameters"))
         trigger = self.check_trigger(definition.get("triggers"))
         actions = self.check_actions(definition.get("actions"))
+        self.check_names("parameter", parameters)
+        self.check_names("action", actions)
         after = self.check_graph(actions)
         self.check_approval(actions)
         tables = self.read_tables()
@@ -252,6 +270,10 @@ class FlowChecker:
             ):
                 self.add("flow-shape", f"parameter {clean(name)} has a bad shape")
         return mapping(value)
+
+    def check_names(self, kind: str, found: dict[str, Any]) -> None:
+        if len({name.casefold() for name in found}) != len(found):
+            self.add("flow-shape", f"two {kind} names differ only in case")
 
     def check_trigger(self, value: object) -> dict[str, Any]:
         if not isinstance(value, dict) or len(value) != 1:
@@ -293,7 +315,7 @@ class FlowChecker:
                 limit = mapping(step["limit"])
                 timeout = limit.get("timeout")
                 if (
-                    operation_key(step) != (APPROVALS, APPROVAL_OPERATION)
+                    not is_approval(step)
                     or set(limit) != {"timeout"}
                     or not isinstance(timeout, str)
                     or DURATION.fullmatch(timeout) is None
@@ -319,7 +341,8 @@ class FlowChecker:
                 else:
                     after[name][target] = statuses
         order = topological(after)
-        stuck = [name for name in actions if name not in set(order)]
+        ordered = set(order)
+        stuck = [name for name in actions if name not in ordered]
         if stuck:
             first = clean(stuck[0])
             message = f"a cycle holds back {len(stuck)} actions, first {first}"
@@ -339,12 +362,7 @@ class FlowChecker:
     def check_approval(self, actions: dict[str, Any]) -> None:
         if not actions:
             return
-        approvals = [
-            name
-            for name, step in actions.items()
-            if operation_key(step) == (APPROVALS, APPROVAL_OPERATION)
-            and mapping(step).get("type") in CONNECTOR_TYPES
-        ]
+        approvals = [name for name, step in actions.items() if is_approval(step)]
         if not approvals:
             self.add("flow-approval", "there is no approval action")
         for name in approvals:
@@ -487,11 +505,12 @@ class FlowChecker:
                     others.append(condition)
             others.append(rest)
         earlier = earlier_actions(after, topological(after))
+        every = set(actions)
         for name, item in actions.items():
             others.append({name: None})
             rest = dict(mapping(item))
             if "inputs" in rest:
-                found = earlier.get(name, set(actions))
+                found = earlier.get(name, every)
                 sites.append((f"action {clean(name)}", rest.pop("inputs"), found))
             others.append(rest)
         for _, _, text in every_text(others):
@@ -623,6 +642,14 @@ class FlowChecker:
             wanted = VARIABLE_TYPES.get(kind) if isinstance(kind, str) else None
             if wanted is None or root.findtext("type") != wanted:
                 message = f"{label} does not have the type of its variable"
+                self.add("flow-environment", message)
+                continue
+            default = mapping(item).get("defaultValue")
+            if default is not None and (
+                isinstance(default, bool)
+                or not isinstance(default, DEFAULT_TYPES[str(kind)])
+            ):
+                message = f"{label} has a default value of another type"
                 self.add("flow-environment", message)
 
     def check_solution(self) -> None:

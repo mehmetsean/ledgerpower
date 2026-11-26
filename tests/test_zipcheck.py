@@ -370,6 +370,21 @@ def test_repeated_entry_name_is_found(tmp_path: Path, entry: str) -> None:
     assert run(path) == [f"entry {entry} repeats in the zip"]
 
 
+def test_hostile_source_file_name_is_escaped(tmp_path: Path) -> None:
+    source = tmp_path / "src"
+    folder = source / "environmentvariabledefinitions" / "a\u202e\nb"
+    folder.mkdir(parents=True)
+    (folder / "environmentvariabledefinition.xml").write_bytes(b"<x />")
+    (source / "Other").mkdir()
+    (source / "Other" / "Customizations.xml").write_bytes(b"<x />")
+    result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
+    assert (
+        "entry environmentvariabledefinitions/a\\u202e\\nb/"
+        "environmentvariabledefinition.xml is missing"
+    ) in result
+    assert all(line.isprintable() for line in result)
+
+
 def test_unreadable_flow_file_in_the_source_is_reported(tmp_path: Path) -> None:
     source = tmp_path / "src"
     (source / "Workflows").mkdir(parents=True)

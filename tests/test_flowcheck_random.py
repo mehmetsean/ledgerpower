@@ -121,7 +121,30 @@ pieces = st.sampled_from(
 )
 
 
-@given(st.one_of(st.text(max_size=30), st.lists(pieces, max_size=12).map("".join)))
+whole_calls = st.sampled_from(
+    [
+        "concat('a')",
+        "outputs('Decision')",
+        "outputs('Record_failure')",
+        "actions('Decision')?['status']",
+        "parameters('$authentication')",
+        "parameters('x')",
+        "equals(1, 1)",
+        "equals(1)",
+        "triggerOutputs()?['body/tzk_name']",
+        "body('Decision')",
+    ]
+)
+
+
+@given(
+    st.one_of(
+        st.text(max_size=30),
+        st.lists(pieces, max_size=12).map("".join),
+        whole_calls,
+        st.tuples(whole_calls, whole_calls).map(lambda p: f"concat({p[0]}, {p[1]})"),
+    )
+)
 @settings(max_examples=300, deadline=None)
 def test_checker_and_runner_accept_the_same_expressions(text: str) -> None:
     for value in (text, "@" + text):

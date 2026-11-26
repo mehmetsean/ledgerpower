@@ -109,6 +109,38 @@ def test_shipped_trigger_is_the_created_event_for_the_whole_organization() -> No
     ]
 
 
+def test_shipped_defaults_are_the_variable_defaults() -> None:
+    parameters_found = inner(load_flow())["parameters"]
+    for name, schema, wanted in (
+        (THRESHOLD, "tzk_approvalthresholdcents", "100000"),
+        (APPROVER, "tzk_approveremail", None),
+    ):
+        folder = SOURCE / "environmentvariabledefinitions" / schema
+        root = parse_xml((folder / "environmentvariabledefinition.xml").read_bytes())
+        assert root.findtext("defaultvalue") == wanted
+        default = parameters_found[name]["defaultValue"]
+        assert str(default) == (wanted or "")
+
+
+def test_shipped_approval_goes_to_the_approver_variable_for_seven_days() -> None:
+    step = action(load_flow(), WAIT)
+    assert step["limit"] == {"timeout": "P7D"}
+    given = step["inputs"]["parameters"]
+    assert given["approvalType"] == "Basic"
+    assert given["WebhookApprovalCreationInput/assignedTo"] == (
+        f"@parameters('{APPROVER}')"
+    )
+
+
+def test_literal_patterns_are_quick_on_long_runs(tmp_path: Path) -> None:
+    runs = ["a@" * 200_000, "a@a" * 130_000, "0123abcd-" * 40_000, "www" * 130_000]
+    doc = load_flow()
+    compose(runs)(doc)
+    start = time.monotonic()
+    check_doc(tmp_path, doc)
+    assert time.monotonic() - start < 10
+
+
 def test_shipped_rows_write_every_required_approval_column() -> None:
     path = SOURCE / "Entities" / "tzk_approval" / "Entity.xml"
     required = {
@@ -262,10 +294,40 @@ CASES: list[tuple[str, Change, list[str]]] = [
     ),
     (
         "approval inputs on a compose step",
-        lambda d: (
-            action(d, WAIT).update(type="Compose") or action(d, WAIT).pop("limit")
+        lambda d: action(d, WAIT).update(type="Compose"),
+        ["flow-approval", "flow-shape"],
+    ),
+    (
+        "second status unknown",
+        after("Record_failure", {"Reopen_invoice": ["Succeeded", "Ignored"]}),
+        ["flow-run-after"],
+    ),
+    (
+        "second condition bad",
+        lambda d: trigger(d)["conditions"].append({"expression": "@utcNow()"}),
+        ["flow-expression"],
+    ),
+    (
+        "action names that differ in case",
+        lambda d: inner(d)["actions"].update(
+            decision={"type": "Compose", "inputs": 1, "runAfter": {}}
         ),
-        ["flow-approval"],
+        ["flow-shape"],
+    ),
+    (
+        "number default that is text",
+        lambda d: inner(d)["parameters"][THRESHOLD].update(defaultValue="100000"),
+        ["flow-environment"],
+    ),
+    (
+        "number default that is true",
+        lambda d: inner(d)["parameters"][THRESHOLD].update(defaultValue=True),
+        ["flow-environment"],
+    ),
+    (
+        "text default that is a number",
+        lambda d: inner(d)["parameters"][APPROVER].update(defaultValue=1),
+        ["flow-environment"],
     ),
     (
         "unknown operation",
@@ -634,6 +696,8 @@ BAD_BYTES: list[tuple[bytes, str]] = [
     (b'{"a": -Infinity}', "flow-json"),
     (b'{"a": 1e999}', "flow-json"),
     (b'{"a": ' + b"1" * 5000 + b"}", "flow-json"),
+    (b'{"a": 1' + b"0" * 400 + b"}", "flow-json"),
+    (b'{"a": -1' + b"0" * 400 + b"}", "flow-json"),
     (b"[" * 100_000 + b"]" * 100_000, "flow-json"),
     (b"[]", "flow-shape"),
     (b"1", "flow-shape"),
@@ -644,6 +708,21 @@ BAD_BYTES: list[tuple[bytes, str]] = [
 @pytest.mark.parametrize(("data", "rule"), BAD_BYTES)
 def test_bad_flow_bytes_are_a_finding(tmp_path: Path, data: bytes, rule: str) -> None:
     assert rule in rules(check_bytes(tmp_path, data))
+
+
+@pytest.mark.parametrize(
+    ("timeout", "found"),
+    [
+        ("P999D", []),
+        ("PT12H", []),
+        ("P1000D", ["flow-shape"]),
+        ("P1DT1H", ["flow-shape"]),
+    ],
+)
+def test_limit_duration_edges(tmp_path: Path, timeout: str, found: list[str]) -> None:
+    doc = load_flow()
+    action(doc, WAIT)["limit"] = {"timeout": timeout}
+    assert rules(check_doc(tmp_path, doc)) == found
 
 
 def test_byte_order_mark_is_accepted(tmp_path: Path) -> None:
@@ -772,7 +851,7 @@ def test_each_approval_step_needs_its_own_branch(tmp_path: Path) -> None:
 
 
 def test_hostile_text_is_escaped_and_cut(tmp_path: Path) -> None:
-    name = "‮\n" + "a" * 5000
+    name = "\u202e\n" + "a" * 5000
     doc = load_flow()
     inner(doc)["actions"][name] = {
         "type": "Compose",
