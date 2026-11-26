@@ -24,9 +24,10 @@ APP_FILE = "AppModules/tzk_ledgerpower/AppModule.xml"
 MAP_FILE = "AppModuleSiteMaps/tzk_ledgerpower/AppModuleSiteMap.xml"
 FLOW_ENTRY = "Workflows/InvoiceApproval-912307CA-68ED-5833-842F-7F72C9B39B56.json"
 FLOW_ID = "{912307ca-68ed-5833-842f-7f72c9b39b56}"
-VERSION = "0.1.0.0"
-CONTROL_VERSION = "0.1.0"
 VERSION_FILE = ROOT / "VERSION"
+CONTROL_VERSION = VERSION_FILE.read_text(encoding="utf-8").strip()
+VERSION = f"{CONTROL_VERSION}.0"
+OTHER_VERSION = "0.0.2" if CONTROL_VERSION == "0.0.1" else "0.0.1"
 ARGS = [str(SOURCE), str(MANIFEST), str(VERSION_FILE)]
 BUILT_MANIFEST = f'<manifest><control version="{CONTROL_VERSION}" /></manifest>'
 VARIABLES = ["tzk_approvalthresholdcents", "tzk_approveremail"]
@@ -152,7 +153,7 @@ def test_a_zip_with_everything_passes(tmp_path: Path) -> None:
         ),
         (
             f"Controls/{CONTROL}/ControlManifest.xml",
-            '<manifest><control version="0.0.1" /></manifest>',
+            f'<manifest><control version="{OTHER_VERSION}" /></manifest>',
             "the component version in the zip differs from VERSION",
         ),
         (
@@ -170,7 +171,7 @@ def test_another_version_or_description_is_found(
 
 def test_a_zip_equal_to_the_source_but_not_to_version_is_found(tmp_path: Path) -> None:
     other = tmp_path / "VERSION"
-    other.write_text("0.2.0\n", encoding="utf-8")
+    other.write_text(f"{OTHER_VERSION}\n", encoding="utf-8")
     path = make_zip(tmp_path / "a.zip")
     assert check_zip(path, SOURCE, MANIFEST, other) == [
         "the solution version in the zip differs from VERSION",
@@ -516,6 +517,16 @@ def test_unreadable_flow_file_in_the_source_is_reported(tmp_path: Path) -> None:
         "workflows/other.json",
         "/Workflows/other.json",
         "Workflows\\other.json",
+        "./Workflows/other.json",
+        f"./{FLOW_ENTRY}",
+        FLOW_ENTRY.replace("/", "\\"),
+        ".\\Workflows\\other.json",
+        "Other/../Workflows/other.json",
+        "Workflows//other.json",
+        "Other\\extra.xml",
+        "./Other/extra.xml",
+        "Workflows/",
+        "environmentvariabledefinitions/.DS_Store",
         FLOW_ENTRY.lower(),
         "AppModules/other/AppModule.xml",
         "AppModuleSiteMaps/other/AppModuleSiteMap.xml",

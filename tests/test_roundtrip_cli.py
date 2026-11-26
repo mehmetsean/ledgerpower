@@ -85,12 +85,11 @@ def test_round_trip_sees_a_changed_source_file(tmp_path: Path) -> None:
     changed = tmp_path / "src"
     shutil.copytree(SOURCE, changed)
     path = changed / "Other" / "Solution.xml"
-    path.write_text(
-        path.read_text(encoding="utf-8-sig").replace(
-            "<Version>0.1.0.0</Version>", "<Version>2.0</Version>"
-        ),
-        encoding="utf-8",
-    )
+    version = (ROOT / "VERSION").read_text(encoding="utf-8").strip()
+    old = f"<Version>{version}.0</Version>"
+    text = path.read_text(encoding="utf-8-sig")
+    assert text.count(old) == 1
+    path.write_text(text.replace(old, "<Version>2.0</Version>"), encoding="utf-8")
     work = tmp_path / "work"
     work.mkdir()
     packed = tmp_path / "again.zip"

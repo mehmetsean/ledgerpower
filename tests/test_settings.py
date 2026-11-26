@@ -346,6 +346,22 @@ def test_a_stray_file_in_the_variable_folder_is_refused(tmp_path: Path) -> None:
     ]
 
 
+def test_a_finder_file_in_the_variable_folder_is_skipped(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "src")
+    (root / FOLDER / ".DS_Store").write_bytes(b"x")
+    assert found(good(), root) == []
+
+
+def test_a_linked_finder_file_in_the_variable_folder_is_refused(
+    tmp_path: Path,
+) -> None:
+    root = copy_solution(tmp_path / "src")
+    (root / FOLDER / ".DS_Store").symlink_to(root / CUSTOM)
+    assert found(good(), root) == [
+        ("settings-solution", f"{FOLDER}/.DS_Store is not a folder")
+    ]
+
+
 def test_a_variable_folder_without_a_definition_is_refused(tmp_path: Path) -> None:
     root = copy_solution(tmp_path / "src")
     (root / FOLDER / "tzk_empty").mkdir()

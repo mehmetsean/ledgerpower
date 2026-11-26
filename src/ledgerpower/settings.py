@@ -10,6 +10,7 @@ from ledgerpower.solutioncheck import (
     Finding,
     ReadError,
     XmlRefused,
+    finder_file,
     parse_xml,
     read_bytes,
 )
@@ -50,7 +51,11 @@ def variable_names(root: Path) -> list[str]:
     try:
         with os.scandir(folder) as scan:
             entries = sorted(scan, key=lambda e: e.name)
-        folders = [(e.name, e.is_dir(follow_symlinks=False)) for e in entries]
+        folders = [
+            (e.name, e.is_dir(follow_symlinks=False))
+            for e in entries
+            if not finder_file(e)
+        ]
     except FileNotFoundError:
         return []
     except OSError:

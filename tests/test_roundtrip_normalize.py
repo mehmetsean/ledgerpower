@@ -231,3 +231,10 @@ def test_snapshot_refuses_a_file_over_the_size_limit(
         snapshot(tmp_path)
     (tmp_path / "big.txt").unlink()
     assert sorted(snapshot(tmp_path)) == ["ok.txt"]
+
+
+def test_a_finder_file_is_left_out_on_both_sides(tmp_path: Path) -> None:
+    (tmp_path / "a").mkdir()
+    (tmp_path / "b").mkdir()
+    (tmp_path / "a" / ".DS_Store").write_bytes(b"x")
+    assert compare(tmp_path / "a", tmp_path / "b") == []

@@ -231,10 +231,29 @@ def git(*args: str) -> str:
         "solution/src/deployment-settings.json",
         "solution/Settings.json",
         "proof/DeploymentSettings.json",
+        "settings.prod.json",
+        "prod_settings.json",
+        "deployment_settings_prod.json",
+        "deploymentSettings-test.json",
+        "solution/src/.DS_Store",
     ],
 )
 def test_a_filled_settings_copy_is_ignored(name: str) -> None:
     assert git("check-ignore", "--no-index", name) == f"{name}\n"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "src/ledgerpower/schemas/settings_schema.json",
+        "src/ledgerpower/settings_schema.json",
+        "src/ledgerpower/usersettingsmap.json",
+        "powerfx/launchSettings.json",
+        "src/ledgerpower/settings.py",
+    ],
+)
+def test_an_unrelated_file_is_not_ignored(name: str) -> None:
+    assert git("check-ignore", "--no-index", name) == ""
 
 
 def test_no_tracked_file_is_ignored() -> None:

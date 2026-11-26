@@ -2,7 +2,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 from ledgerpower.pac import clean, run_pac
-from ledgerpower.solutioncheck import XML_MESSAGES, XmlRefused, parse_xml
+from ledgerpower.solutioncheck import XML_MESSAGES, XmlRefused, finder_file, parse_xml
 
 XSI = "http://www.w3.org/2001/XMLSchema-instance"
 MAX_FILE_BYTES = 20_000_000
@@ -49,6 +49,8 @@ def snapshot(folder: Path) -> dict[str, str]:
     for path in sorted(folder.rglob("*")):
         name = path.relative_to(folder).as_posix()
         if path.is_dir() and not path.is_symlink():
+            continue
+        if finder_file(path):
             continue
         data = _read(path, name)
         if path.suffix.lower() == ".xml":

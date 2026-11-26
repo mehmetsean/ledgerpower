@@ -11,5 +11,11 @@ node_modules/
 /out/
 /evidence/
 /data/
-*[Ss]ettings*.json
+.DS_Store
+[Ss]ettings.json
+[Ss]ettings[-.]*.json
+*[-._][Ss]ettings.json
+*[-._][Ss]ettings[-.]*.json
+*[Dd]eployment[Ss]ettings*.json
+*[Dd]eployment[-_.][Ss]ettings*.json
 !/solution/deployment-settings.json

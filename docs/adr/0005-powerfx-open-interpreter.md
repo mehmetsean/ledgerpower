@@ -41,7 +41,7 @@ What an app does in these three cases is not checked. A host in an app has to be
 
 ## Date range
 
-The tests of the three implementations share one range: a day from `0001-01-01` to `9999-12-31`, written as `YYYY-MM-DD`. Year 0000 is refused, because the Python `date` type and the .NET `DateOnly` type start at year 1. `tests/aging-cases.json` holds cases in years below 100, the first and last day, and a list of refused texts. `aging.ts` refuses them (`component/tests/aging.test.ts`), the Python date reader refuses them (`tests/test_aging_cases.py`), and the formula file loader refuses them as a date input, so no formula sees them (`SharedCaseTests.cs`). The formulas themselves have no range check. How an app or Dataverse treats early dates was not checked.
+The tests of the three implementations share one range: a day from `0001-01-01` to `9999-12-31`, written as `YYYY-MM-DD`. The range starts at year 1, because the Python `date` type and the .NET `DateOnly` type start there. For Power Fx only the test file loader rejects year 0000. `tests/aging-cases.json` holds cases in years below 100, the first and last day, and a list of refused texts. `aging.ts` refuses them (`component/tests/aging.test.ts`), the Python date reader refuses them (`tests/test_aging_cases.py`), and the formula file loader refuses them as a date input, so no formula sees them (`SharedCaseTests.cs`). The formulas themselves have no range check. How an app or Dataverse treats early dates was not checked.
 
 ## Consequences
 

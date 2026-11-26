@@ -8,7 +8,7 @@ from pathlib import Path
 import pytest
 from hypothesis import event, given, settings
 from hypothesis import strategies as st
-from tools.stamp_version import StampError, main, read_version, stale
+from tools.stamp_version import StampError, main, read_version, stale, write
 
 import ledgerpower
 from ledgerpower.files import WriteError, replace_file
@@ -20,6 +20,7 @@ PACKAGE = "component/package.json"
 LOCK = "component/package-lock.json"
 INIT = "src/ledgerpower/__init__.py"
 STAMPED = [SOLUTION, MANIFEST, PACKAGE, LOCK, INIT]
+PIN = "0.1.0"
 NOT_STAMPED = (
     "`info.version` in the Swagger file and `contentVersion` in the flow "
     "definition are separate API and flow versions: `make stamp` does not write "
@@ -31,6 +32,8 @@ def copy_repo(target: Path) -> Path:
     for name in ["VERSION", *STAMPED]:
         (target / name).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(ROOT / name, target / name)
+    (target / "VERSION").write_text(f"{PIN}\n", encoding="utf-8")
+    write(target)
     return target
 
 
@@ -39,15 +42,16 @@ def text(root: Path, name: str) -> str:
 
 
 def test_the_shipped_files_carry_the_version() -> None:
-    assert text(ROOT, "VERSION") == "0.1.0\n"
+    version = read_version(ROOT)
     assert stale(ROOT) == []
-    assert ledgerpower.__version__ == "0.1.0"
-    assert "<Version>0.1.0.0</Version>" in text(ROOT, SOLUTION)
-    assert 'constructor="AgingBuckets" version="0.1.0"' in text(ROOT, MANIFEST)
-    assert json.loads(text(ROOT, PACKAGE))["version"] == "0.1.0"
+    assert ledgerpower.__version__ == version
+    assert f"<Version>{version}.0</Version>" in text(ROOT, SOLUTION)
+    wanted = f'constructor="AgingBuckets" version="{version}"'
+    assert wanted in text(ROOT, MANIFEST)
+    assert json.loads(text(ROOT, PACKAGE))["version"] == version
     lock = json.loads(text(ROOT, LOCK))
-    assert lock["version"] == "0.1.0"
-    assert lock["packages"][""]["version"] == "0.1.0"
+    assert lock["version"] == version
+    assert lock["packages"][""]["version"] == version
 
 
 def test_the_package_build_reads_the_stamped_file() -> None:
@@ -57,6 +61,7 @@ def test_the_package_build_reads_the_stamped_file() -> None:
 
 def test_write_stamps_every_place_and_nothing_else(tmp_path: Path) -> None:
     root = copy_repo(tmp_path)
+    before = {name: text(root, name) for name in STAMPED}
     (root / "VERSION").write_text("12.0.345\n", encoding="utf-8")
     assert stale(root) == sorted(STAMPED)
     assert main(["--write"], root) == 0
@@ -69,7 +74,7 @@ def test_write_stamps_every_place_and_nothing_else(tmp_path: Path) -> None:
         INIT: [('"0.1.0"', '"12.0.345"')],
     }
     for name, pairs in wanted.items():
-        expected = text(ROOT, name)
+        expected = before[name]
         for old, new in pairs:
             count = 2 if name == LOCK else 1
             parts = expected.split(old)

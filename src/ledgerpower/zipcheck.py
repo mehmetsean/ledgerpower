@@ -175,8 +175,10 @@ def extra_entries(archive: zipfile.ZipFile, source: Path) -> list[str]:
     }
     problems = []
     for name in sorted(archive.namelist()):
-        plain = name.replace("\\", "/").lstrip("/").casefold()
-        if plain.startswith(EXACT_FOLDERS) and name not in wanted:
+        parts = name.removesuffix("/").split("/")
+        odd = "\\" in name or any(p in ("", ".", "..") for p in parts)
+        inside = name.casefold().startswith(EXACT_FOLDERS)
+        if odd or (inside and name not in wanted):
             problems.append(f"entry {clean(name, 120)} is not in the source")
     return problems
 

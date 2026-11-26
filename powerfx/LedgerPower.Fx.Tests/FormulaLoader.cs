@@ -45,12 +45,21 @@ public static partial class FormulaLoader
     {
         try
         {
-            return Directory.GetFileSystemEntries(folder).Order(StringComparer.Ordinal).ToList();
+            return Directory.GetFileSystemEntries(folder)
+                .Where(e => !IsFinderFile(e))
+                .Order(StringComparer.Ordinal)
+                .ToList();
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
             throw new LoadException("cannot read the formula folder");
         }
+    }
+
+    private static bool IsFinderFile(string path)
+    {
+        var file = new FileInfo(path);
+        return file.Name == ".DS_Store" && file.Exists && file.LinkTarget is null;
     }
 
     public static FormulaFile Load(string path)

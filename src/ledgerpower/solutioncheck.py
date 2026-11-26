@@ -146,6 +146,13 @@ def list_folder(folder: Path) -> list[os.DirEntry[str]]:
         return []
 
 
+def finder_file(path: os.PathLike[str]) -> bool:
+    name = os.path.basename(path)
+    if name != ".DS_Store":
+        return False
+    return os.path.isfile(path) and not os.path.islink(path)
+
+
 class Checker:
     def __init__(self, root: Path) -> None:
         self.root = root
