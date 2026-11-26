@@ -67,6 +67,44 @@ describe("isDay", () => {
     });
 });
 
+describe("years 0001 to 9999", () => {
+    function pad(value: number, width: number): string {
+        return String(value).padStart(width, "0");
+    }
+
+    function dayNumber(year: number, month: number, day: number): number {
+        const leap = (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+        const lengths = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+        const past = year - 1;
+        const whole = 365 * past + Math.floor(past / 4) - Math.floor(past / 100) + Math.floor(past / 400);
+        return whole + lengths.slice(0, month - 1).reduce((s, n) => s + n, 0) + day;
+    }
+
+    const anyDay = fc.record({
+        year: fc.oneof(fc.integer({ min: 1, max: 120 }), fc.integer({ min: 1, max: 9999 })),
+        month: fc.integer({ min: 1, max: 12 }),
+        day: fc.integer({ min: 1, max: 28 }),
+    });
+    interface Parts { year: number; month: number; day: number }
+    const text = (p: Parts): string => `${pad(p.year, 4)}-${pad(p.month, 2)}-${pad(p.day, 2)}`;
+
+    it.each(cases.refusedDates)("refuses %s", (value) => {
+        expect(isDay(value)).toBe(false);
+        expect(() => daysPastDue(value, "2026-03-31")).toThrow(RangeError);
+        expect(() => daysPastDue("2026-03-31", value)).toThrow(RangeError);
+    });
+
+    it("property: the day count equals a plain calendar count", () => {
+        fc.assert(
+            fc.property(anyDay, anyDay, (due, now) => {
+                const wanted = dayNumber(now.year, now.month, now.day) - dayNumber(due.year, due.month, due.day);
+                expect(daysPastDue(text(due), text(now))).toBe(wanted);
+            }),
+            { numRuns: 500 },
+        );
+    });
+});
+
 describe("daysPastDue", () => {
     it("throws on a bad date", () => {
         expect(() => daysPastDue("nope", "2026-03-31")).toThrow(RangeError);

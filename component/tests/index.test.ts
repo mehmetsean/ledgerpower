@@ -188,3 +188,34 @@ describe("default clock", () => {
         expect(container.querySelector("[role=status]")).not.toBeNull();
     });
 });
+
+describe("dates far from today", () => {
+    function early(year: number): Date {
+        const date = new Date(2000, 0, 15);
+        date.setFullYear(year);
+        return date;
+    }
+
+    it.each([1, 50, 99, 999])("counts a date value in year %i", (year) => {
+        control.updateView(fakeContext([{ id: "1", dueDate: early(year), amountCents: 700 }]).context);
+        expect(amounts()).toEqual(["0.00", "0.00", "0.00", "0.00", "7.00"]);
+        expect(container.textContent).not.toContain("Rows skipped");
+    });
+
+    it.each([0, -1, 10000])("skips a date value in year %i and keeps the rest", (year) => {
+        const list: FakeRow[] = [
+            { id: "1", dueDate: early(year), amountCents: 700 },
+            { id: "2", dueDate: "2025-12-30", amountCents: 100 },
+        ];
+        control.updateView(fakeContext(list).context);
+        expect(amounts()).toEqual(["0.00", "0.00", "0.00", "0.00", "1.00"]);
+        expect(container.textContent).toContain("Rows skipped");
+    });
+
+    it("works when the clock is in a year below 1000", () => {
+        const old = new AgingBuckets(() => early(99));
+        old.init(fakeContext([]).context, vi.fn(), {}, container);
+        old.updateView(fakeContext([{ id: "1", dueDate: "0100-01-15", amountCents: 700 }]).context);
+        expect(amounts()).toEqual(["7.00", "0.00", "0.00", "0.00", "0.00"]);
+    });
+});

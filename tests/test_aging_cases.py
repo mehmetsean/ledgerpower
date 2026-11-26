@@ -4,6 +4,7 @@ from datetime import date
 from pathlib import Path
 from typing import cast
 
+import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
@@ -16,6 +17,7 @@ from ledgerpower.aging import (
 )
 from ledgerpower.api.app import aging_report
 from ledgerpower.api.data import Invoice, Store
+from ledgerpower.synthmap import SynthError, parse_date
 
 HERE = Path(__file__).parent
 CASES = json.loads((HERE / "aging-cases.json").read_text("utf-8"))
@@ -33,6 +35,20 @@ def test_days_match_the_case_file() -> None:
         due = date.fromisoformat(case["dueDate"])
         as_of = date.fromisoformat(case["asOf"])
         assert days_past_due(due, as_of) == case["daysPastDue"], case["name"]
+
+
+def test_refused_dates_of_the_case_file_are_refused() -> None:
+    assert len(CASES["refusedDates"]) >= 5
+    for text in CASES["refusedDates"]:
+        with pytest.raises(SynthError, match=re.escape("as_of is not a date")):
+            parse_date(text, "as_of")
+
+
+def test_case_file_dates_are_read_by_the_data_reader() -> None:
+    found = [c[key] for c in CASES["cases"] for key in ("dueDate", "asOf")]
+    assert "0001-01-01" in found and "9999-12-31" in found
+    for text in found:
+        assert parse_date(text, "day").isoformat() == text
 
 
 def test_buckets_match_the_case_file() -> None:

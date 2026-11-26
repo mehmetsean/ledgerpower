@@ -11,19 +11,17 @@ const LABELS: Labels = {
     skipped: "Rows skipped",
 };
 
-function pad(value: number): string {
-    return String(value).padStart(2, "0");
+function pad(value: number, width = 2): string {
+    return String(value).padStart(width, "0");
 }
 
 function dayText(date: Date): string {
-    return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+    return `${pad(date.getFullYear(), 4)}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 }
 
 function readDay(value: unknown): string | null {
-    if (value instanceof Date) {
-        return Number.isNaN(value.getTime()) ? null : dayText(value);
-    }
-    return typeof value === "string" && isDay(value) ? value : null;
+    const text = value instanceof Date ? dayText(value) : value;
+    return typeof text === "string" && isDay(text) ? text : null;
 }
 
 function readInvoice(record: ComponentFramework.PropertyHelper.DataSetApi.EntityRecord): Invoice | null {

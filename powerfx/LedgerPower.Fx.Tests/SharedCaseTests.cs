@@ -26,6 +26,29 @@ public sealed class SharedCaseTests
         Assert.Equal(shared.Labels[item.Bucket], label);
     }
 
+    public static TheoryData<string> Refused() => new(SharedCases.Load().RefusedDates);
+
+    [Theory]
+    [MemberData(nameof(Refused))]
+    public void ARefusedDateCannotBeAnInputOfAFormula(string day)
+    {
+        var path = Path.Combine(Repo.Formulas, "DaysPastDue" + FormulaLoader.Suffix);
+        var good = File.ReadAllText(path);
+        const string first = "dueDate: 2026-04-10";
+        Assert.Contains(first, good);
+        var error = Assert.Throws<LoadException>(() => FormulaLoader.Parse(
+            good.Replace(first, "dueDate: " + day), "DaysPastDue"));
+        Assert.Equal("DaysPastDue: case 1 input dueDate is not a date value", error.Message);
+    }
+
+    [Fact]
+    public void TheRefusedListStartsWithYearZero()
+    {
+        var refused = SharedCases.Load().RefusedDates;
+        Assert.True(refused.Count >= 5);
+        Assert.Contains("0000-01-01", refused);
+    }
+
     [Fact]
     public void TheCaseFileReachesEveryLabel()
     {
