@@ -2,6 +2,16 @@ import ast
 import re
 from pathlib import Path
 
+from ledgerpower.flowschema import MAX_ERRORS
+from ledgerpower.flowsim import (
+    MAX_ACTIONS,
+    MAX_DEPTH,
+    MAX_DIGITS,
+    MAX_EXPRESSION,
+    MAX_TEXT,
+)
+from ledgerpower.solutioncheck import MAX_BYTES
+
 ROOT = Path(__file__).resolve().parent.parent
 DOCS = [
     ROOT / "README.md",
@@ -11,6 +21,7 @@ DOCS = [
     ROOT / "docs" / "spec.md",
     ROOT / "THIRD_PARTY_NOTICES.md",
     ROOT / "DATA.md",
+    ROOT / "src" / "ledgerpower" / "schemas" / "README.md",
     *sorted((ROOT / "docs" / "adr").glob("*.md")),
 ]
 PATH_PREFIXES = (
@@ -151,6 +162,46 @@ def test_spec_ci_list_equals_the_workflow_steps() -> None:
     named = re.findall(r"`(?:make )?([a-z-]+)`", line.group(1))
     assert named
     assert sorted(named) == sorted(workflow_steps())
+
+
+def test_flow_limits_in_the_docs_are_the_code_constants() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    adr = read(ROOT / "docs" / "adr" / "0004-flow-checker-and-model.md")
+    for phrase in (
+        f"read up to {MAX_BYTES} bytes, and must be a UTF-8 JSON object",
+        f"There are 1 to {MAX_ACTIONS} actions",
+        f"Inputs nest at most {MAX_DEPTH} deep",
+        f"at most {MAX_EXPRESSION} characters, calls at most {MAX_DEPTH} deep, "
+        f"numbers of at most {MAX_DIGITS} digits",
+        f"-> list[str]`, at most {MAX_ERRORS} entries",
+        f"with at most {MAX_ACTIONS} actions",
+    ):
+        assert phrase in spec, phrase
+    assert f"A `concat` result has at most {MAX_TEXT} characters" in adr
+    variable = (
+        ROOT
+        / "solution/src/environmentvariabledefinitions/tzk_approvalthresholdcents"
+        / "environmentvariabledefinition.xml"
+    )
+    assert "<defaultvalue>100000</defaultvalue>" in read(variable)
+    assert "(default 100000 cents, an example number)" in adr
+
+
+def test_spec_names_the_flow_rules() -> None:
+    spec = read(ROOT / "docs" / "spec.md")
+    line = re.search(r"The rule names are (.*?)\. These are", spec)
+    assert line is not None
+    named = set(re.findall(r"`([a-z-]+)`", line.group(1)))
+    tree = ast.parse(read(ROOT / "src" / "ledgerpower" / "flowcheck.py"))
+    used = {
+        node.value
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Constant)
+        and isinstance(node.value, str)
+        and re.fullmatch(r"flow-[a-z-]+", node.value)
+    }
+    assert len(used) == 15
+    assert named == used
 
 
 def test_spec_names_the_connector_rules() -> None:

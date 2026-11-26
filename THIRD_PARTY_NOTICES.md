@@ -1,6 +1,6 @@
 # Third-party notices
 
-Dev tools installed by `make setup`: pytest 9.2.0, pytest-cov 7.1.0, pytest-xdist 3.8.0, hypothesis 6.170.17, ruff 0.17.6 and mypy 2.4.1. The build tool hatchling (1.33.0) builds the package. There are no runtime Python dependencies. Each keeps its own license. Licenses as listed in the installed package metadata (check, in your venv: `python -c "from importlib.metadata import metadata; print(metadata('pytest')['License-Expression'])"`, repeated for each name):
+Dev tools installed by `make setup`: pytest 9.2.0, pytest-cov 7.1.0, pytest-xdist 3.8.0, hypothesis 6.170.17, ruff 0.17.6 and mypy 2.4.1. The build tool hatchling (1.33.0) builds the package. types-jsonschema 4.26.0.20261006 (type hints for the check) is also a dev tool. Each keeps its own license. Licenses as listed in the installed package metadata (check, in your venv: `python -c "from importlib.metadata import metadata; print(metadata('pytest')['License-Expression'])"`, repeated for each name):
 
 - pytest 9.2.0: MIT
 - pytest-cov 7.1.0: MIT
@@ -8,6 +8,18 @@ Dev tools installed by `make setup`: pytest 9.2.0, pytest-cov 7.1.0, pytest-xdis
 - hypothesis 6.170.17: MPL-2.0
 - ruff 0.17.6: MIT
 - mypy 2.4.1: MIT
+- types-jsonschema 4.26.0.20261006: Apache-2.0
+
+Runtime Python dependencies, used by the flow schema check: jsonschema 4.26.0, and the packages it installs: attrs 26.1.0, jsonschema-specifications 2025.9.1, referencing 0.37.0, rpds-py 2026.9.1 and, for referencing on this Python, typing-extensions 4.16.0 (the versions are pinned with hashes in `requirements-dev.txt`). Licenses as listed in the installed package metadata (same check as above):
+
+- jsonschema 4.26.0: MIT
+- attrs 26.1.0: MIT
+- jsonschema-specifications 2025.9.1: MIT
+- referencing 0.37.0: MIT
+- rpds-py 2026.9.1: MIT
+- typing-extensions 4.16.0: PSF-2.0
+
+Third-party file in this repo: `src/ledgerpower/schemas/workflowdefinition-2016-06-01.json`, the Logic Apps workflow definition schema, copied unchanged from [this file at a pinned commit](https://github.com/Azure/logicapps-migration-agent/blob/9138077cc6b104178aeab388aec2ba6ebadd1aa3/src/workflowSchema/workflowDefinitionSchema.json). MIT License, Copyright (c) 2026 Microsoft Corporation; the text is in `src/ledgerpower/schemas/LICENSE-workflowdefinition.txt`. The repo license does not cover these two files. Check the license: `gh api "repos/Azure/logicapps-migration-agent/contents/LICENSE?ref=9138077cc6b104178aeab388aec2ba6ebadd1aa3" -H "Accept: application/vnd.github.raw+json"`
 
 hatchling is the build backend and is not installed in the check environment. Its license is MIT. Check: `gh api repos/pypa/hatch/license --jq .license.spdx_id`.
 
@@ -48,4 +60,4 @@ Microsoft tools, not redistributed (restored from NuGet when `make setup` runs):
 - Microsoft.NETFramework.ReferenceAssemblies 1.0.0: restored by `dotnet build`; its `.nuspec` names `https://github.com/Microsoft/dotnet/blob/master/LICENSE` as the license URL.
 - The .NET SDK 11.0.100 is installed by the reader. The Homebrew formula lists it as MIT (check: `brew info dotnet --json`).
 
-Microsoft documentation: the command names and the layout facts in docs/spec.md were read from learn.microsoft.com pages (URLs and read dates are in the spec and the ADRs). No Microsoft text or code is copied. Power Platform, Dataverse and Power Fx are trademarks of Microsoft, and this repo is not affiliated with Microsoft.
+Microsoft documentation: the command names, the layout facts in docs/spec.md and some connector names in the flow were read from learn.microsoft.com pages (URLs and read dates are in the spec and the ADRs). No documentation text is copied; the one Microsoft file copied into the repo is the schema named above. Power Platform, Dataverse and Power Fx are trademarks of Microsoft, and this repo is not affiliated with Microsoft.
