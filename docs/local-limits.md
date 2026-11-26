@@ -34,7 +34,7 @@ The column "Built" says whether the part exists in the repo today.
 | Power Fx formulas | yes | Ran locally on the open-source interpreter (`Microsoft.PowerFx.Interpreter` 1.8.1, time zone UTC and invariant culture set by the test project). Not the runtime of an app | `make fx`: the cases in `formulas/*.fx.yaml` and in `tests/aging-cases.json`, and the host and loader tests in `powerfx/LedgerPower.Fx.Tests` |
 | Formulas inside an app or a Dataverse formula column | no | Written, not run yet | Not planned for v0.1 |
 | Environment variable definitions and connection references of the flow | yes | Checked as text. Packed by the CLI | `make flow` ties the flow to them, `make pack` checks that the zip holds them, and the round trip keeps them. No environment read them |
-| Deployment settings file (`solution/deployment-settings.json`) | yes | Checked as text; `create-settings` ran locally (see below) | `make settings` (`ledgerpower.settings`, `tests/test_settings.py`) and `tests/test_settings_cli.py`. No import read the file |
+| Deployment settings file (`solution/deployment-settings.json`) | yes | Checked as text; `create-settings` ran locally | `make settings` (`ledgerpower.settings`, `tests/test_settings.py`) and `tests/test_settings_cli.py`. No import read the file |
 
 ## CLI commands tried
 

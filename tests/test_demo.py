@@ -684,3 +684,8 @@ def test_the_page_points_to_the_licenses_of_the_bundle_code(synth_dir: Path) -> 
     assert "Copyright (c) 2014-present Sebastian McKenzie" in flat
     assert flat.count("Permission is hereby granted, free of charge") == 2
     assert flat.count("The above copyright notice and this permission notice") == 2
+
+
+def test_no_status_cell_points_somewhere_else_on_the_page() -> None:
+    for _, status in status_rows(local_limits()):
+        assert re.search(r"(?i)\b(see|above|below)\b", status) is None, status

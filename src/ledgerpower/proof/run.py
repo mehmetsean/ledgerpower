@@ -26,6 +26,14 @@ ABOVE_CENTS = 250_000
 BELOW_CENTS = 5_000
 SEED_COUNT = 20
 OPEN = 512900000
+DECISIONS = {
+    512900000: "Approved",
+    512900001: "Rejected",
+    512900002: "TimedOut",
+    512900003: "Missing",
+}
+ANSWERS = ("Approved", "Rejected")
+LIVE_DAY = "2025-06-30"
 WAIT_SECONDS = 60
 ERROR_CUT = 400
 TABLES = ("tzk_vendor", "tzk_invoice", "tzk_approval")
@@ -87,6 +95,12 @@ def has_solution(output: str) -> bool:
 def ids_for(output: str, title: str) -> set[str]:
     lines = [x for x in output.splitlines() if title.casefold() in x.casefold()]
     return {found.lower() for line in lines for found in GUID.findall(line)}
+
+
+def decision_name(value: object) -> str:
+    if value is None:
+        return "no value"
+    return DECISIONS.get(value, "unknown") if type(value) is int else "unknown"
 
 
 class Proof:
@@ -228,8 +242,10 @@ class Proof:
         self.log("web", f"{method} {url}")
         safe = quote(url, safe=":/?$=&()',@._-")
         reply = self.runner.request(method, safe, headers, data)
-        gone = missing_ok and method == "DELETE" and reply.status == 404
-        if reply.status not in (200, 201, 204) and not gone:
+        gone = missing_ok and method in ("DELETE", "PATCH") and reply.status == 404
+        if gone:
+            return {"missing": True}
+        if reply.status not in (200, 201, 204):
             raise ProofError(f"{method} returned {reply.status}")
         if method != "GET":
             return {}
@@ -469,16 +485,26 @@ class Proof:
     def live_call(self) -> str:
         if not self.config.api_host or not self.config.api_key:
             raise Skip("LEDGERPOWER_API_HOST or LEDGERPOWER_API_KEY is not set")
-        url = f"https://{self.config.api_host}/aging?as_of=2025-06-30"
+        url = f"https://{self.config.api_host}/aging?as_of={LIVE_DAY}"
         headers = {"X-API-Key": self.config.api_key}
         reply = self.send("GET", url, headers, None)
         if reply.status != 200:
             raise ProofError(f"the API returned {reply.status}")
-        return "the host answered 200; this call did not go through the connector"
+        try:
+            found = json.loads(reply.body)
+            day, count = found["as_of"], found["open_count"]
+        except (ValueError, LookupError, TypeError, RecursionError):
+            day, count = None, None
+        if day != LIVE_DAY or type(count) is not int or count < 1:
+            raise ProofError("the reply is not an aging report with open invoices")
+        return (
+            "the host sent an aging report; this call did not go through the connector"
+        )
 
-    def set_flow(self, state: int, status: int) -> None:
+    def set_flow(self, state: int, status: int, missing_ok: bool = False) -> bool:
         body: dict[str, object] = {"statecode": state, "statuscode": status}
-        self.api("PATCH", f"workflows({FLOW_ID})", body)
+        reply = self.api("PATCH", f"workflows({FLOW_ID})", body, missing_ok)
+        return not reply.get("missing")
 
     def hold_flow(self) -> str:
         if not self.imported:
@@ -509,19 +535,23 @@ class Proof:
         self.runner.sleep(WAIT_SECONDS)
         self.pause("Answer the approval request for invoice PROOF-ABOVE.")
         self.runner.sleep(WAIT_SECONDS)
-        counts = []
+        rows = []
         for row in made:
             path = (
                 f"tzk_approvals?$filter=_tzk_invoice_value eq {row}"
                 "&$select=tzk_decision"
             )
-            counts.append(len(self.values(path)))
+            rows.append(self.values(path))
+        above, below = rows
         runs = len(self.values(f"flowruns?$filter=_workflow_value eq {FLOW_ID}"))
+        names = [decision_name(x.get("tzk_decision")) for x in above]
+        shown = f" ({', '.join(names)})" if names else ""
         found = (
-            f"approval rows above: {counts[0]}, below: {counts[1]}, "
+            f"approval rows above: {len(above)}{shown}, below: {len(below)}, "
             f"flow runs read: {runs}"
         )
-        if counts[0] < 1 or counts[1] != 0 or runs < 1:
+        answered = bool(names) and all(x in ANSWERS for x in names)
+        if not answered or below or runs < 1:
             raise ProofError(f"not the expected result, {found}")
         return found
 
@@ -552,9 +582,9 @@ class Proof:
             self.attempt(name, step)
 
     def flow_off(self) -> str:
-        self.set_flow(0, 1)
+        there = self.set_flow(0, 1, missing_ok=not self.imported)
         self.flow_on = False
-        return "flow turned off"
+        return "flow turned off" if there else "no flow with that id was found"
 
     def delete_rows(self) -> str:
         errors = []

@@ -228,8 +228,13 @@ class DryRunner:
             data: dict[str, object] = {"value": [], "@odata.count": 20}
             if "tzk_approvals?$filter" in url:
                 if self.above and self.above in url:
-                    row = {"tzk_approvalid": "00000000-0000-0000-0000-0000000000a1"}
+                    row = {
+                        "tzk_approvalid": "00000000-0000-0000-0000-0000000000a1",
+                        "tzk_decision": 512900000,
+                    }
                     data["value"] = [row]
+            elif "/aging?" in url:
+                data = {"as_of": url.rsplit("=", 1)[-1], "open_count": 1}
             elif "?$filter=name" in url or "flowruns?" in url:
                 data["value"] = [{}]
             elif "EntityDefinitions(LogicalName='" in url:

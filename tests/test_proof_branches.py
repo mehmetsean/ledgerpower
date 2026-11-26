@@ -3,6 +3,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import pytest
+from tools.build_demo import choice_labels
 
 from ledgerpower.notice import NOTICE
 from ledgerpower.proof.config import (
@@ -12,7 +13,7 @@ from ledgerpower.proof.config import (
     api_host_name,
     load_config,
 )
-from ledgerpower.proof.run import ROOT, SAMPLE, Proof, Record, main
+from ledgerpower.proof.run import DECISIONS, ROOT, SAMPLE, Proof, Record, main
 from ledgerpower.proof.runner import DryRunner, ProofError, Reply
 from ledgerpower.synthmap import SynthError
 from tests.proof_support import ENV, HOST, NEW_CONNECTOR, SECRET, TOKEN, Fake
@@ -215,39 +216,183 @@ def test_a_larger_row_count_is_accepted() -> None:
 
 
 class FlowResult(Fake):
-    def __init__(self, above: int, below: int, runs: int) -> None:
+    def __init__(self, above: Sequence[object], below: int = 0, runs: int = 1) -> None:
         super().__init__()
-        self.wanted = (above, below, runs)
+        rows: list[dict[str, object]] = [
+            {} if x is None else {"tzk_decision": x} for x in above
+        ]
+        low: list[dict[str, object]] = [{"tzk_decision": 512900000}] * below
+        read: list[dict[str, object]] = [{}] * runs
+        self.wanted = (rows, low, read)
 
     def request(
         self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
     ) -> Reply:
         found = super().request(method, url, headers, body)
         if "$select=tzk_decision" in url:
-            count = self.wanted[0 if self.above in url else 1]
+            rows = self.wanted[0 if self.above in url else 1]
         elif "flowruns?" in url:
-            count = self.wanted[2]
+            rows = self.wanted[2]
         else:
             return found
-        return Reply(200, json.dumps({"value": [{}] * count}).encode())
+        return Reply(200, json.dumps({"value": rows}).encode())
+
+
+APPROVED = 512900000
+REJECTED = 512900001
 
 
 @pytest.mark.parametrize(
-    ("above", "below", "runs"), [(0, 0, 1), (1, 1, 1), (1, 0, 0), (0, 0, 0)]
+    ("above", "below", "runs", "shown"),
+    [
+        ([], 0, 1, "above: 0, below: 0, flow runs read: 1"),
+        ([APPROVED], 1, 1, "above: 1 (Approved), below: 1, flow runs read: 1"),
+        ([APPROVED], 0, 0, "above: 1 (Approved), below: 0, flow runs read: 0"),
+        ([], 0, 0, "above: 0, below: 0, flow runs read: 0"),
+        ([512900003], 0, 1, "above: 1 (Missing),"),
+        ([512900002], 0, 1, "above: 1 (TimedOut),"),
+        ([None], 0, 1, "above: 1 (no value),"),
+        ([5], 0, 1, "above: 1 (unknown),"),
+        (["512900000"], 0, 1, "above: 1 (unknown),"),
+        ([512900000.0], 0, 1, "above: 1 (unknown),"),
+        ([[1]], 0, 1, "above: 1 (unknown),"),
+        ([APPROVED, 512900003], 0, 1, "above: 2 (Approved, Missing),"),
+        ([512900002, REJECTED], 0, 1, "above: 2 (TimedOut, Rejected),"),
+    ],
 )
-def test_a_flow_run_where_nothing_happened_fails(
-    above: int, below: int, runs: int
+def test_a_flow_run_without_a_usable_decision_fails(
+    above: list[object], below: int, runs: int, shown: str
 ) -> None:
     fake = FlowResult(above, below, runs)
     assert full_run(fake)[0] == 1
     assert statuses(fake)["run the flow"] == "failed"
-    wanted = f"above: {above}, below: {below}, flow runs read: {runs}"
-    assert wanted in detail(fake, "run the flow")
+    assert shown in detail(fake, "run the flow")
 
 
-@pytest.mark.parametrize(("above", "runs"), [(1, 1), (2, 3)])
-def test_a_flow_run_with_the_expected_rows_is_ok(above: int, runs: int) -> None:
-    assert full_run(FlowResult(above, 0, runs))[0] == 0
+@pytest.mark.parametrize(
+    ("above", "runs", "shown"),
+    [
+        ([APPROVED], 1, "(Approved)"),
+        ([REJECTED], 1, "(Rejected)"),
+        ([APPROVED, REJECTED], 3, "(Approved, Rejected)"),
+    ],
+)
+def test_a_flow_run_with_an_answer_is_ok(
+    above: list[object], runs: int, shown: str
+) -> None:
+    fake = FlowResult(above, 0, runs)
+    assert full_run(fake)[0] == 0
+    assert shown in detail(fake, "run the flow")
+
+
+def test_the_decision_names_equal_the_choice_definitions() -> None:
+    wanted = {int(k): v for k, v in choice_labels()["tzk_decision"].items()}
+    assert DECISIONS == wanted
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"",
+        b"<html>",
+        b"[]",
+        b"{}",
+        b'{"error": {"code": "x"}}',
+        b'{"as_of": "2025-06-30"}',
+        b'{"as_of": "2025-06-29", "open_count": 3}',
+        b'{"as_of": "2025-06-30", "open_count": 0}',
+        b'{"as_of": "2025-06-30", "open_count": "3"}',
+        b'{"as_of": "2025-06-30", "open_count": true}',
+    ],
+)
+def test_a_live_reply_that_is_no_report_fails(body: bytes) -> None:
+    fake = Answer("/aging?", Reply(200, body))
+    assert full_run(fake)[0] == 1
+    assert statuses(fake)["live API call"] == "failed"
+    assert "not an aging report" in detail(fake, "live API call")
+
+
+class Flow(Fake):
+    def __init__(self, bad: tuple[int, ...] = (), stop: int = 0) -> None:
+        super().__init__()
+        self.bad = bad
+        self.stop = stop
+        self.patches: list[dict[str, int]] = []
+
+    def request(
+        self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
+    ) -> Reply:
+        found = super().request(method, url, headers, body)
+        if method != "PATCH" or body is None:
+            return found
+        self.patches.append(json.loads(body))
+        self.events.append(f"flow {self.patches[-1]['statecode']}")
+        if len(self.patches) == self.stop:
+            raise KeyboardInterrupt
+        return Reply(500, b"") if len(self.patches) in self.bad else found
+
+
+class NoFlow(Flow):
+    def __init__(self, status: int, fail_import: bool) -> None:
+        super().__init__()
+        self.status = status
+        self.fail_import = fail_import
+
+    def command(self, argv: Sequence[str]) -> str:
+        output = super().command(argv)
+        if self.fail_import and "import" in argv:
+            self.imported = False
+            raise ProofError("bad zip")
+        return output
+
+    def request(
+        self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
+    ) -> Reply:
+        found = super().request(method, url, headers, body)
+        return Reply(self.status, b"") if method == "PATCH" else found
+
+
+def test_no_flow_after_a_failed_import_is_not_a_failure() -> None:
+    fake = NoFlow(404, True)
+    full_run(fake)
+    assert fake.patches == [OFF]
+    assert statuses(fake)["teardown: turn the flow off"] == "ok"
+    assert detail(fake, "teardown: turn the flow off") == (
+        "no flow with that id was found"
+    )
+    left = left_of(fake)
+    assert "the flow may still be on" not in left
+    assert UNSURE in left
+
+
+def test_a_flow_that_answers_after_a_failed_import_is_turned_off() -> None:
+    fake = NoFlow(204, True)
+    full_run(fake)
+    assert detail(fake, "teardown: turn the flow off") == "flow turned off"
+
+
+@pytest.mark.parametrize(("status", "failed"), [(500, True), (404, False)])
+def test_only_a_404_means_no_flow_after_a_failed_import(
+    status: int, failed: bool
+) -> None:
+    fake = NoFlow(status, True)
+    full_run(fake)
+    assert ("the flow may still be on" in left_of(fake)) is failed
+
+
+def test_a_404_after_a_good_import_is_a_failure() -> None:
+    fake = NoFlow(404, False)
+    full_run(fake)
+    found = statuses(fake)
+    assert found["turn the flow off"] == "failed"
+    assert found["teardown: turn the flow off"] == "failed"
+    assert "the flow may still be on" in left_of(fake)
+
+
+def test_the_proof_guide_says_what_the_flow_step_reads() -> None:
+    guide = (ROOT / "docs" / "proof.md").read_text(encoding="utf-8")
+    assert "The status of a flow run is not read." in guide
+    assert "left from an earlier run" in guide.split("## What the script deletes")[1]
 
 
 @pytest.mark.parametrize("body", [b"{}", b'{"LogicalName": "account"}'])
@@ -362,26 +507,6 @@ def test_leftover_rows_are_named_and_hold_no_id() -> None:
     printed = lines[lines.index("Left over:") :]
     assert "  row in tzk_invoices: <row id 23>, named PROOF-ABOVE" in printed
     assert GUID.search("\n".join(printed) + fake.saved["results.json"]) is None
-
-
-class Flow(Fake):
-    def __init__(self, bad: tuple[int, ...] = (), stop: int = 0) -> None:
-        super().__init__()
-        self.bad = bad
-        self.stop = stop
-        self.patches: list[dict[str, int]] = []
-
-    def request(
-        self, method: str, url: str, headers: Mapping[str, str], body: bytes | None
-    ) -> Reply:
-        found = super().request(method, url, headers, body)
-        if method != "PATCH" or body is None:
-            return found
-        self.patches.append(json.loads(body))
-        self.events.append(f"flow {self.patches[-1]['statecode']}")
-        if len(self.patches) == self.stop:
-            raise KeyboardInterrupt
-        return Reply(500, b"") if len(self.patches) in self.bad else found
 
 
 def test_the_flow_is_off_before_any_seed_row() -> None:
