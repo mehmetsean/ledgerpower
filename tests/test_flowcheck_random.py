@@ -7,10 +7,16 @@ from pathlib import Path
 from hypothesis import event, given, settings
 from hypothesis import strategies as st
 
+from ledgerpower.flowcheck import check_flow
 from ledgerpower.flowsim import FlowError, load_plan, run
 from ledgerpower.solutioncheck import Finding
 from tests.flow_support import FLOW, WAIT, invoice, load_flow
+from tests.solution_support import SOURCE, copy_solution
 from tests.test_flowcheck import (
+    CUSTOM,
+    DATA,
+    SOLUTION,
+    THRESHOLD_FILE,
     check_bytes,
     check_doc,
     compose,
@@ -48,6 +54,40 @@ def test_cut_off_files_give_a_finding(data: st.DataObject) -> None:
     body = FLOW.read_bytes().rstrip()
     cut = data.draw(st.integers(0, len(body) - 1))
     assert "flow-json" in rules(run_check(body[:cut]))
+
+
+XML_READ = [
+    DATA,
+    SOLUTION,
+    CUSTOM,
+    THRESHOLD_FILE,
+    "Entities/tzk_approval/Entity.xml",
+    "Entities/tzk_invoice/Entity.xml",
+    "Entities/tzk_vendor/Entity.xml",
+]
+
+
+def check_xml(name: str, data: bytes) -> list[Finding]:
+    with tempfile.TemporaryDirectory() as folder:
+        root = copy_solution(Path(folder) / "src")
+        (root / name).write_bytes(data)
+        return check_flow(root / "Workflows" / FLOW.name, root)
+
+
+@given(st.sampled_from(XML_READ), st.binary(max_size=200))
+@settings(max_examples=150, deadline=None)
+def test_random_xml_files_never_raise_and_give_a_finding(
+    name: str, data: bytes
+) -> None:
+    assert check_xml(name, data)
+
+
+@given(st.sampled_from(XML_READ), st.data())
+@settings(max_examples=150, deadline=None)
+def test_cut_off_xml_files_give_a_finding(name: str, data: st.DataObject) -> None:
+    body = (SOURCE / name).read_bytes().rstrip()
+    cut = data.draw(st.integers(0, len(body) - 1))
+    assert check_xml(name, body[:cut])
 
 
 names = st.sampled_from(

@@ -246,7 +246,7 @@ CASES: list[tuple[str, Change, list[str]]] = [
     (
         "parameter type outside the schema",
         lambda d: inner(d)["parameters"]["$connections"].update(type="Map"),
-        ["flow-schema"],
+        ["flow-schema", "flow-shape"],
     ),
     (
         "missing runAfter target",
@@ -472,6 +472,8 @@ CASES: list[tuple[str, Change, list[str]]] = [
         ["flow-literal"],
     ),
     ("literal www name", compose("see www.example"), ["flow-literal"]),
+    ("www after an underscore", compose("see_www.example.com"), ["flow-literal"]),
+    ("www inside a word", compose("xWwW.example"), ["flow-literal"]),
     (
         "literal id",
         compose("00000000-0000-0000-0000-00000000000A"),
@@ -941,3 +943,165 @@ def test_every_rule_has_a_negative_fixture() -> None:
 def test_flow_file_rule_has_a_fixture(tmp_path: Path) -> None:
     root = copy_solution(tmp_path / "src")
     assert "flow-file" in rules(check_flow(root / "Workflows" / "none.json", root))
+
+
+APPROVAL_API = "/providers/Microsoft.PowerApps/apis/shared_approvals"
+NOT_BUILT_IN = "is not the built in shape"
+
+
+def used(name: str, api: str, operation: str) -> Change:
+    def change(doc: Any) -> None:
+        host = trigger(doc)["inputs"]["host"] if name == TRIGGER else None
+        found = host or inputs(doc, name)["host"]
+        found.update(connectionName=api, operationId=operation)
+        found.update(apiId=f"/providers/Microsoft.PowerApps/apis/{api}")
+
+    return change
+
+
+def twin_parameter(doc: Any) -> None:
+    found = inner(doc)["parameters"]
+    found[APPROVER.upper()] = dict(found[APPROVER])
+
+
+def no_inputs(doc: Any) -> None:
+    compose(1)(doc)
+    action(doc, "Extra").pop("inputs")
+
+
+EXACT: list[tuple[str, Change, str]] = [
+    (
+        "schema version that is a number",
+        lambda d: d.update(schemaVersion=1),
+        "schemaVersion is not text",
+    ),
+    (
+        "parameter names that differ in case",
+        twin_parameter,
+        "two parameter names differ only in case",
+    ),
+    (
+        "another trigger type",
+        lambda d: trigger(d).update(type="Recurrence"),
+        "the trigger type is not supported",
+    ),
+    ("action without inputs", no_inputs, "action Extra has no inputs"),
+    (
+        "limit with another key",
+        lambda d: action(d, WAIT)["limit"].update(count=1),
+        f"action {WAIT} has a bad limit",
+    ),
+    (
+        "inputs with another key",
+        lambda d: inputs(d).update(retry=1),
+        "action Mark_pending has inputs of a bad shape",
+    ),
+    (
+        "host with another key",
+        lambda d: inputs(d)["host"].update(extra="x"),
+        "action Mark_pending has inputs of a bad shape",
+    ),
+    (
+        "operation with the wrong action type",
+        lambda d: action(d, "Mark_pending").update(type="OpenApiConnectionWebhook"),
+        "action Mark_pending has the wrong type or place",
+    ),
+    (
+        "action operation used as the trigger",
+        used(TRIGGER, "shared_approvals", "StartAndWaitForAnApproval"),
+        "the trigger has the wrong type or place",
+    ),
+    (
+        "parameters that are a list",
+        lambda d: inputs(d).update(parameters=[]),
+        "action Mark_pending has no parameters object",
+    ),
+    (
+        "reference with another key",
+        lambda d: reference(d).update(extra=1),
+        "reference shared_approvals has a bad shape",
+    ),
+    (
+        "connection with another key",
+        lambda d: reference(d)["connection"].update(extra=1),
+        "reference shared_approvals has a bad shape",
+    ),
+    (
+        "connections default that is not empty",
+        lambda d: inner(d)["parameters"]["$connections"].update(defaultValue={"a": 1}),
+        f"parameter $connections {NOT_BUILT_IN}",
+    ),
+    (
+        "connections with metadata",
+        lambda d: inner(d)["parameters"]["$connections"].update(metadata={}),
+        f"parameter $connections {NOT_BUILT_IN}",
+    ),
+    (
+        "authentication default that is null",
+        lambda d: inner(d)["parameters"]["$authentication"].update(defaultValue=None),
+        f"parameter $authentication {NOT_BUILT_IN}",
+    ),
+    (
+        "authentication of another type",
+        lambda d: inner(d)["parameters"]["$authentication"].update(type="Object"),
+        f"parameter $authentication {NOT_BUILT_IN}",
+    ),
+]
+
+
+@pytest.mark.parametrize(
+    ("change", "message"), [c[1:] for c in EXACT], ids=[c[0] for c in EXACT]
+)
+def test_flow_sub_rules_give_their_own_message(
+    tmp_path: Path, change: Change, message: str
+) -> None:
+    doc = load_flow()
+    change(doc)
+    assert message in [item.message for item in check_doc(tmp_path, doc)]
+
+
+def test_trigger_operation_used_as_an_action_has_the_wrong_place(
+    tmp_path: Path,
+) -> None:
+    doc = load_flow()
+    used(WAIT, "shared_commondataserviceforapps", "SubscribeWebhookTrigger")(doc)
+    messages = [item.message for item in check_doc(tmp_path, doc)]
+    assert f"action {WAIT} has the wrong type or place" in messages
+
+
+def other_root(root: Path) -> None:
+    edit(root, DATA, "<Workflow ", "<Other ")
+    edit(root, DATA, "</Workflow>", "</Other>")
+
+
+def listed_twice(root: Path) -> None:
+    item = f'<RootComponent type="29" id="{{{WORKFLOW_ID}}}" behavior="0" />'
+    edit(root, SOLUTION, "</RootComponents>", f"{item}</RootComponents>")
+
+
+@pytest.mark.parametrize(
+    ("change", "message"),
+    [
+        (other_root, "the data file does not describe this cloud flow"),
+        (listed_twice, "Solution.xml does not list the flow once"),
+    ],
+)
+def test_flow_solution_sub_rules_give_their_own_message(
+    tmp_path: Path, change: Edit, message: str
+) -> None:
+    root = copy_solution(tmp_path / "src")
+    change(root)
+    assert [item.message for item in check_flow(flow_path(root), root)] == [message]
+
+
+def test_literals_outside_the_flow_json_are_not_scanned(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "src")
+    address = "https://a@example.invalid/x"
+    edit(root, DATA, 'Name="Invoice approval"', f'Name="{address}"')
+    edit(
+        root,
+        THRESHOLD_FILE,
+        'default="Approval threshold in cents"',
+        f'default="{address}"',
+    )
+    assert check_flow(flow_path(root), root) == []

@@ -13,6 +13,7 @@ from ledgerpower.flowsim import (
     MAX_DEPTH,
     MAX_DIGITS,
     MAX_EXPRESSION,
+    MAX_RUN_TEXT,
     MAX_TEXT,
     ActionResult,
     FlowError,
@@ -810,6 +811,49 @@ def test_model_random_definitions_never_raise_other_errors(
         except FlowError:
             continue
         raise AssertionError("the definition was accepted")
+
+
+def copies(count: int, extra: str = "") -> Any:
+    step = {"type": "Compose", "inputs": "@concat(parameters('big'))"}
+    steps = {f"a{n}": {**step, "runAfter": {}} for n in range(count)}
+    if extra:
+        last = {"type": "Compose", "inputs": extra, "runAfter": {}}
+        steps["last"] = last
+
+    def change(doc: Any) -> None:
+        doc["parameters"]["big"] = {"type": "String", "defaultValue": "a" * MAX_TEXT}
+        doc["actions"] = steps
+
+    return broken(change)
+
+
+def test_model_run_text_total_limit() -> None:
+    fits = MAX_RUN_TEXT // MAX_TEXT
+    assert fits == 10
+    trace = run(copies(fits), invoice(), {})
+    assert [step.status for step in trace.steps] == ["Succeeded"] * fits
+    trace = run(copies(fits, "@concat('a')"), invoice(), {})
+    last = trace.steps[-1]
+    message = f"the text results of a run have at most {MAX_RUN_TEXT} characters"
+    assert (last.status, last.error) == ("Failed", message)
+    trace = run(copies(fits + 1), invoice(), {})
+    assert [step.status for step in trace.steps].count("Failed") == 1
+
+
+def test_model_run_text_total_counts_every_expression_of_one_step() -> None:
+    changed = copies(1)
+    changed["actions"]["a0"]["inputs"] = ["@concat(parameters('big'))"] * 11
+    assert run(changed, invoice(), {}).steps[0].status == "Failed"
+    changed["actions"]["a0"]["inputs"] = ["a" * MAX_TEXT] * 11
+    assert run(changed, invoice(), {}).steps[0].status == "Succeeded"
+
+
+def test_model_to_lower_result_limit() -> None:
+    scope = {"parameters": {"a": "A" * MAX_TEXT, "b": "A" * (MAX_TEXT + 1)}}
+    assert evaluate("@toLower(parameters('a'))", scope) == "a" * MAX_TEXT
+    message = f"a toLower result has at most {MAX_TEXT} characters"
+    with pytest.raises(FlowError, match=f"^{re.escape(message)}$"):
+        evaluate("@toLower(parameters('b'))", scope)
 
 
 def test_model_every_test_name_says_it_is_a_model() -> None:

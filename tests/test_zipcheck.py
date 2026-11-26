@@ -1,10 +1,12 @@
+import io
 import tempfile
 import zipfile
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from ledgerpower.zipcheck import MAX_ENTRY_BYTES, check_zip, main
@@ -392,3 +394,106 @@ def test_unreadable_flow_file_in_the_source_is_reported(tmp_path: Path) -> None:
     (source / "Workflows" / "a.json.data.xml").write_text(data, encoding="utf-8")
     result = check_zip(make_zip(tmp_path / "a.zip"), source, MANIFEST)
     assert result[-1] == "a flow file in the source cannot be read"
+
+
+@pytest.mark.parametrize(
+    "entry",
+    [
+        "Workflows/Other-00000000.json",
+        "workflows/other.json",
+        "/Workflows/other.json",
+        "Workflows\\other.json",
+        FLOW_ENTRY.lower(),
+        "AppModules/other/AppModule.xml",
+        "AppModuleSiteMaps/other/AppModuleSiteMap.xml",
+        "environmentvariabledefinitions/tzk_other/environmentvariabledefinition.xml",
+    ],
+)
+def test_extra_entry_in_a_compared_folder_is_found(tmp_path: Path, entry: str) -> None:
+    parts: dict[str, Any] = {entry: "<x />"}
+    path = make_zip(tmp_path / "a.zip", **parts)
+    shown = entry.replace("\\", "\\\\")
+    assert run(path) == [f"entry {shown} is not in the source"]
+
+
+def test_extra_entry_outside_the_compared_folders_passes(tmp_path: Path) -> None:
+    parts: dict[str, Any] = {"Other/extra.xml": "<x />", "Controls/x/y.js": "x"}
+    assert run(make_zip(tmp_path / "a.zip", **parts)) == []
+
+
+def one_entry(method: int) -> bytearray:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", method) as archive:
+        archive.writestr("customizations.xml", customizations() * 20)
+    return bytearray(buffer.getvalue())
+
+
+@pytest.mark.parametrize(
+    "method", [zipfile.ZIP_DEFLATED, zipfile.ZIP_BZIP2, zipfile.ZIP_LZMA]
+)
+def test_corrupt_compressed_entry_is_a_clean_problem(
+    tmp_path: Path, method: int
+) -> None:
+    data = one_entry(method)
+    start = 30 + len("customizations.xml") + (9 if method == zipfile.ZIP_LZMA else 0)
+    data[start : start + 20] = b"\xff" * 20
+    path = tmp_path / "a.zip"
+    path.write_bytes(bytes(data))
+    assert run(path) == ["entry customizations.xml cannot be read"]
+
+
+@given(st.data())
+@settings(max_examples=400, deadline=None)
+def test_damaged_zip_bytes_never_raise(data: st.DataObject) -> None:
+    method = data.draw(
+        st.sampled_from(
+            [
+                zipfile.ZIP_STORED,
+                zipfile.ZIP_DEFLATED,
+                zipfile.ZIP_BZIP2,
+                zipfile.ZIP_LZMA,
+            ]
+        )
+    )
+    body = one_entry(method)
+    places = st.integers(0, len(body) - 1)
+    for place, value in data.draw(
+        st.lists(st.tuples(places, st.integers(0, 255)), min_size=1, max_size=8)
+    ):
+        body[place] = value
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "a.zip"
+        path.write_bytes(bytes(body))
+        assert run(path)
+
+
+def bad_name(data: bytearray) -> None:
+    central = data.index(b"PK\x01\x02")
+    data[central + 9] |= 0x08
+    data[central + 46] = 0xFF
+
+
+def new_version(data: bytearray) -> None:
+    data[data.index(b"PK\x01\x02") + 6] = 99
+
+
+@pytest.mark.parametrize("damage", [bad_name, new_version])
+def test_zip_that_cannot_be_opened_is_a_clean_problem(
+    tmp_path: Path, damage: Callable[[bytearray], None]
+) -> None:
+    data = one_entry(zipfile.ZIP_STORED)
+    damage(data)
+    path = tmp_path / "a.zip"
+    path.write_bytes(bytes(data))
+    assert run(path) == ["the file is not a readable zip"]
+
+
+@pytest.mark.parametrize(("offset", "value"), [(10, 99), (8, 1)])
+def test_unknown_method_or_encrypted_entry_is_a_clean_problem(
+    tmp_path: Path, offset: int, value: int
+) -> None:
+    data = one_entry(zipfile.ZIP_STORED)
+    data[data.index(b"PK\x01\x02") + offset] = value
+    path = tmp_path / "a.zip"
+    path.write_bytes(bytes(data))
+    assert run(path) == ["entry customizations.xml cannot be read"]

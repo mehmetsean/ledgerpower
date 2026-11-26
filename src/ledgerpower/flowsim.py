@@ -9,6 +9,7 @@ MAX_EXPRESSION = 2000
 MAX_DEPTH = 20
 MAX_ACTIONS = 200
 MAX_TEXT = 100_000
+MAX_RUN_TEXT = 1_000_000
 MAX_DIGITS = 15
 START = re.compile(r"@[A-Za-z]")
 TOKEN = re.compile(
@@ -40,6 +41,20 @@ RESULTS = ("Succeeded", "Failed", "TimedOut")
 
 class FlowError(Exception):
     pass
+
+
+class TextTotal:
+    def __init__(self) -> None:
+        self.used = 0
+
+    def add(self, value: object) -> None:
+        if not isinstance(value, str):
+            return
+        if self.used + len(value) > MAX_RUN_TEXT:
+            raise FlowError(
+                f"the text results of a run have at most {MAX_RUN_TEXT} characters"
+            )
+        self.used += len(value)
 
 
 @dataclass(frozen=True)
@@ -269,7 +284,10 @@ def apply(name: str, args: list[object], scope: Mapping[str, object]) -> object:
     if name == "toLower":
         if not isinstance(args[0], str):
             raise FlowError("toLower needs text")
-        return args[0].lower()
+        lowered = args[0].lower()
+        if len(lowered) > MAX_TEXT:
+            raise FlowError(f"a toLower result has at most {MAX_TEXT} characters")
+        return lowered
     if name == "coalesce":
         return next((a for a in args if a is not None), None)
     texts = [a for a in args if isinstance(a, str)]
@@ -461,13 +479,15 @@ def load_plan(definition: object) -> Plan:
     return Plan(parameters, conditions, actions, after, order)
 
 
-def resolve(value: object, scope: Mapping[str, object]) -> object:
+def resolve(value: object, scope: Mapping[str, object], total: TextTotal) -> object:
     if isinstance(value, Mapping):
-        return {key: resolve(item, scope) for key, item in value.items()}
+        return {key: resolve(item, scope, total) for key, item in value.items()}
     if isinstance(value, list):
-        return [resolve(item, scope) for item in value]
+        return [resolve(item, scope, total) for item in value]
     if isinstance(value, str) and value.startswith("@"):
-        return evaluate(value, scope)
+        result = evaluate(value, scope)
+        total.add(result)
+        return result
     return value
 
 
@@ -476,9 +496,10 @@ def run_step(
     action: Mapping[str, object],
     scope: Mapping[str, object],
     result: ActionResult,
+    total: TextTotal,
 ) -> Step:
     try:
-        inputs = resolve(action["inputs"], scope)
+        inputs = resolve(action["inputs"], scope, total)
     except FlowError as error:
         return Step(name, "Failed", None, None, str(error))
     if action["type"] == "Compose":
@@ -509,6 +530,7 @@ def run(
     if not all(holds):
         return RunTrace(False, ())
     steps = []
+    total = TextTotal()
     for name in plan.order:
         action = plan.actions[name]
         ready = all(
@@ -517,7 +539,8 @@ def run(
         )
         if ready:
             default = ActionResult("Succeeded", {})
-            step = run_step(name, action, scope, action_results.get(name, default))
+            result = action_results.get(name, default)
+            step = run_step(name, action, scope, result, total)
         else:
             step = Step(name, "Skipped", None, None, "")
         finished[name] = {"status": step.status, "outputs": step.outputs}

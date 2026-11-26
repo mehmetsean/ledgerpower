@@ -48,7 +48,7 @@ APPROVALS = "shared_approvals"
 APPROVAL_OPERATION = "StartAndWaitForAnApproval"
 AUTHENTICATION = "@parameters('$authentication')"
 CONNECTOR_TYPES = ("OpenApiConnection", "OpenApiConnectionWebhook")
-BUILT_IN = ("$connections", "$authentication")
+BUILT_IN = {"$connections": "Object", "$authentication": "SecureObject"}
 VARIABLE_TYPES = {"String": "100000000", "Float": "100000001"}
 DEFAULT_TYPES: dict[str, tuple[type, ...]] = {"String": (str,), "Float": (int, float)}
 VARIABLE_NAME = re.compile(r"tzk_[a-z0-9_]+")
@@ -57,7 +57,7 @@ FLOW_NAME = re.compile(
     r"[A-Za-z0-9]+-([0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12})\.json"
 )
 LITERALS = (
-    ("address", re.compile(r"://|\b[Ww][Ww][Ww]\.")),
+    ("address", re.compile(r"://|[Ww][Ww][Ww]\.")),
     (
         "id",
         re.compile(
@@ -269,6 +269,12 @@ class FlowChecker:
                 or not set(item) <= {"defaultValue", "type", "metadata"}
             ):
                 self.add("flow-shape", f"parameter {clean(name)} has a bad shape")
+            if name in BUILT_IN and item != {
+                "defaultValue": {},
+                "type": BUILT_IN[name],
+            }:
+                message = f"parameter {name} is not the built in shape"
+                self.add("flow-shape", message)
         return mapping(value)
 
     def check_names(self, kind: str, found: dict[str, Any]) -> None:

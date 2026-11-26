@@ -1,6 +1,8 @@
+import lzma
 import sys
 import xml.etree.ElementTree as ET
 import zipfile
+import zlib
 from collections import Counter
 from collections.abc import Sequence
 from pathlib import Path
@@ -15,6 +17,21 @@ ENTRY_MESSAGES = {
     "parse": "is not well formed XML",
 }
 SOURCE_MESSAGES = {"encoding": "is not UTF-8 text", "doctype": "has a document type"}
+ZIP_ERRORS = (
+    zipfile.BadZipFile,
+    zlib.error,
+    lzma.LZMAError,
+    OSError,
+    RuntimeError,
+    EOFError,
+    ValueError,
+)
+EXACT_FOLDERS = (
+    "appmodules/",
+    "appmodulesitemaps/",
+    "environmentvariabledefinitions/",
+    "workflows/",
+)
 
 
 class ZipCheckError(Exception):
@@ -30,7 +47,7 @@ def read_entry(archive: zipfile.ZipFile, name: str) -> bytes:
         raise ZipCheckError(f"entry {name} is larger than {MAX_ENTRY_BYTES} bytes")
     try:
         data = archive.read(info)
-    except (zipfile.BadZipFile, OSError, RuntimeError, EOFError):
+    except ZIP_ERRORS:
         raise ZipCheckError(f"entry {name} cannot be read") from None
     return data
 
@@ -145,6 +162,24 @@ def check_flow_parts(
     return problems
 
 
+def extra_entries(archive: zipfile.ZipFile, source: Path) -> list[str]:
+    wanted = {name.removeprefix("/") for name, _ in source_flows(source)}
+    wanted |= {f"AppModules/{n}/AppModule.xml" for n, _ in source_apps(source)}
+    wanted |= {
+        f"AppModuleSiteMaps/{n}/AppModuleSiteMap.xml" for n in source_site_maps(source)
+    }
+    wanted |= {
+        f"environmentvariabledefinitions/{n}/environmentvariabledefinition.xml"
+        for n in source_variables(source)
+    }
+    problems = []
+    for name in sorted(archive.namelist()):
+        plain = name.replace("\\", "/").lstrip("/").casefold()
+        if plain.startswith(EXACT_FOLDERS) and name not in wanted:
+            problems.append(f"entry {clean(name, 120)} is not in the source")
+    return problems
+
+
 def control_name(manifest: Path, prefix: str) -> str:
     node = parse_source(manifest, "the component manifest").find("control")
     if node is None:
@@ -164,7 +199,7 @@ def root_name(archive: zipfile.ZipFile, entry: str, tag: str) -> list[str]:
 def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
     try:
         archive = zipfile.ZipFile(archive_path)
-    except (zipfile.BadZipFile, OSError):
+    except ZIP_ERRORS:
         return ["the file is not a readable zip"]
     problems: list[str] = []
     with archive:
@@ -217,6 +252,7 @@ def check_zip(archive_path: Path, source: Path, manifest: Path) -> list[str]:
             for name in ("ControlManifest.xml", "bundle.js"):
                 read_entry(archive, f"Controls/{control}/{name}")
             problems += check_flow_parts(archive, source, custom, roots)
+            problems += extra_entries(archive, source)
         except ZipCheckError as error:
             problems.append(clean(str(error), 120))
     return problems
