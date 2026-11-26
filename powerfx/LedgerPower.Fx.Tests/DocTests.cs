@@ -32,4 +32,15 @@ public sealed class DocTests
         Assert.All(rows, row => Assert.NotEqual("", row[3]));
         Assert.Equal(expected, rows.Select(row => row[..3]).ToList());
     }
+
+    [Fact]
+    public void TheAdrNamesTheLimitsOfTheLoader()
+    {
+        var adr = File.ReadAllText(
+            Path.Combine(Repo.Root, "docs", "adr", "0005-powerfx-open-interpreter.md"));
+        var names = FormulaLoader.Functions.Select(f => $"`{f}`").ToList();
+        var list = string.Join(", ", names[..^1]) + " and " + names[^1];
+        Assert.Contains($"lets a formula call only {list}, so", adr);
+        Assert.Contains($"A file is at most {TextFile.MaxBytes} bytes", adr);
+    }
 }
