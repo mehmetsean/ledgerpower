@@ -28,7 +28,7 @@ The column "Built" says whether the part exists in the repo today.
 | Connector created in an environment, a real call | no | Never run | Planned proof step |
 | Flow definition | yes | Checked as text. Packed by the CLI. Simulated locally as a model | `make flow` (`ledgerpower.flowcheck`, `tests/test_flowcheck.py`), the schema check (`tests/test_flow_schema.py`), `make pack` and the round trip. `tests/test_flowsim.py` runs the file on the model, not on the service |
 | Flow run, approval email or Teams card, retries, throttling | no | Never run | Planned proof step |
-| Power Fx formulas | no | Planned: Ran locally on the open-source interpreter | Planned case tables |
+| Power Fx formulas | yes | Ran locally on the open-source interpreter (`Microsoft.PowerFx.Interpreter` 1.8.1, time zone UTC and invariant culture set by the test project). Not the runtime of an app | `make fx`: the cases in `formulas/*.fx.yaml` and in `tests/aging-cases.json`, and the host and loader tests in `powerfx/LedgerPower.Fx.Tests` |
 | Formulas inside an app or a Dataverse formula column | no | Never run | Not planned for v0.1 |
 | Environment variable definitions and connection references of the flow | yes | Checked as text. Packed by the CLI | `make flow` ties the flow to them, `make pack` checks that the zip holds them, and the round trip keeps them. No environment read them |
 | Deployment settings file | no | Planned: Checked as text; `create-settings` Ran locally (see below) | Planned cross-reference checker |

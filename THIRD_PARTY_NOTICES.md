@@ -60,4 +60,31 @@ Microsoft tools, not redistributed (restored from NuGet when `make setup` runs):
 - Microsoft.NETFramework.ReferenceAssemblies 1.0.0: restored by `dotnet build`; its `.nuspec` names `https://github.com/Microsoft/dotnet/blob/master/LICENSE` as the license URL.
 - The .NET SDK 11.0.100 is installed by the reader. The Homebrew formula lists it as MIT (check: `brew info dotnet --json`).
 
+NuGet packages of the Power Fx test project (`powerfx/LedgerPower.Fx.Tests`), pinned in its `packages.lock.json` and restored from nuget.org by `make fx`. None is stored in the repo or shipped. Licenses as listed in the license expression of each restored `.nuspec`. Check, from the repo root after `make fx`:
+
+```
+python3 -c 'import json,os,re,pathlib; root=pathlib.Path(os.environ.get("NUGET_PACKAGES") or os.path.expanduser("~/.nuget/packages")); lock=json.load(open("powerfx/LedgerPower.Fx.Tests/packages.lock.json"))["dependencies"]["net11.0"]; [print(n, e["resolved"], re.findall("<license type=.expression.>([^<]+)<", (root / n.lower() / e["resolved"] / (n.lower() + ".nuspec")).read_text("utf-8-sig"))) for n, e in lock.items()]'
+```
+
+- Microsoft.Bcl.AsyncInterfaces 6.0.0: MIT
+- Microsoft.CodeCoverage 18.12.0: MIT
+- Microsoft.NET.Test.Sdk 18.12.0: MIT
+- Microsoft.PowerFx.Core 1.8.1: MIT
+- Microsoft.PowerFx.Interpreter 1.8.1: MIT
+- Microsoft.PowerFx.Transport.Attributes 1.8.1: MIT
+- Microsoft.TestPlatform.ObjectModel 18.12.0: MIT
+- Microsoft.TestPlatform.TestHost 18.12.0: MIT
+- Microsoft.Win32.Registry 5.0.0: MIT
+- System.Security.AccessControl 6.0.1: MIT
+- xunit.analyzers 2.3.0: Apache-2.0
+- xunit.runner.visualstudio 4.0.1: Apache-2.0
+- xunit.v3.assert 4.0.3: Apache-2.0
+- xunit.v3.common 4.0.3: Apache-2.0
+- xunit.v3.core.mtp-off 4.0.3: Apache-2.0
+- xunit.v3.extensibility.core 4.0.3: Apache-2.0
+- xunit.v3.mtp-off 4.0.3: Apache-2.0
+- xunit.v3.runner.common 4.0.3: Apache-2.0
+- xunit.v3.runner.inproc.console 4.0.3: Apache-2.0
+- YamlDotNet 18.1.0: MIT
+
 Microsoft documentation: the command names, the layout facts in docs/spec.md and some connector names in the flow were read from learn.microsoft.com pages (URLs and read dates are in the spec and the ADRs). No documentation text is copied; the one Microsoft file copied into the repo is the schema named above. Power Platform, Dataverse and Power Fx are trademarks of Microsoft, and this repo is not affiliated with Microsoft.
