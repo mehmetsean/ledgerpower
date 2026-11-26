@@ -271,7 +271,7 @@ def create_app(data_dir: Path) -> ASGIApp:
         )
     if key == PLACEHOLDER_KEY:
         raise ConfigError(
-            f"{API_KEY_ENV} is the placeholder from the README, set your own key"
+            f"{API_KEY_ENV} is the placeholder from docs/setup.md, set your own key"
         )
     digest = hashlib.sha256(key.encode("ascii")).digest()
     store = load_store(data_dir)

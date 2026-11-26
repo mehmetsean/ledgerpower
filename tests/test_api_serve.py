@@ -340,13 +340,13 @@ def test_documented_server_limits_are_the_limits() -> None:
     assert f"drops up to {DRAIN_BYTES} bytes" in security
 
 
-def readme_run_section() -> str:
-    text = (ROOT / "README.md").read_text(encoding="utf-8")
+def setup_run_section() -> str:
+    text = (ROOT / "docs" / "setup.md").read_text(encoding="utf-8")
     return text.split("## Run the API on your machine")[1].split("\n## ")[0]
 
 
-def test_readme_commands_match_the_code(tmp_path: Path) -> None:
-    section = readme_run_section()
+def test_setup_commands_match_the_code(tmp_path: Path) -> None:
+    section = setup_run_section()
     commands = re.findall(r"(?m)^[0-9]\. [^`\n]*`([^`]+)`$", section)
     assert len(commands) == 4
     data, key, start, ask = (shlex.split(command) for command in commands)

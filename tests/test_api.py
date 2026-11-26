@@ -505,7 +505,9 @@ def test_files_are_read_once_at_start(tmp_path: Path) -> None:
 
 
 def test_the_readme_placeholder_key_is_refused(tmp_path: Path) -> None:
-    message = "LEDGERPOWER_API_KEY is the placeholder from the README, set your own key"
+    message = (
+        "LEDGERPOWER_API_KEY is the placeholder from docs/setup.md, set your own key"
+    )
     with pytest.raises(ConfigError, match=f"^{re.escape(message)}$"):
         make_app(hand_data(tmp_path), "choose-your-own-long-key")
 
