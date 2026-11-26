@@ -39,6 +39,10 @@ What an app does in these three cases is not checked. A host in an app has to be
 
 `tests/aging-cases.json` holds hand-derived days, bucket keys and bucket labels. The tests of the formulas `DaysPastDue` and `BucketLabel` (`SharedCaseTests.cs`), of the component code `aging.ts` (`component/tests/aging.test.ts`) and of the Python code, including the aging report of the API (`tests/test_aging_cases.py`), each read the case file. The formulas, `aging.ts` and `aging.py` do not read it. The other two formulas have cases in their own files only, and no test compares them with the flow.
 
+## Date range
+
+The tests of the three implementations share one range: a day from `0001-01-01` to `9999-12-31`, written as `YYYY-MM-DD`. The range starts at year 1, because the Python `date` type and the .NET `DateOnly` type start there. For Power Fx only the test file loader rejects year 0000. `tests/aging-cases.json` holds cases in years below 100, the first and last day, and a list of refused texts. `aging.ts` refuses them (`component/tests/aging.test.ts`), the Python date reader refuses them (`tests/test_aging_cases.py`), and the formula file loader refuses them as a date input, so no formula sees them (`SharedCaseTests.cs`). The formulas themselves have no range check. How an app or Dataverse treats early dates was not checked.
+
 ## Consequences
 
 - `make fx` needs network access to nuget.org the first time.

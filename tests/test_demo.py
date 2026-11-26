@@ -1,6 +1,7 @@
 import csv
 import os
 import re
+import tempfile
 from datetime import date
 from pathlib import Path
 
@@ -436,3 +437,16 @@ def test_golden_totals_for_seed_42_on_30_june(synth_dir: Path) -> None:
 
     got = [(b.count, b.total_cents) for b in build_buckets(rows, date(2025, 6, 30))]
     assert got == [(20, 6_158_164), (1, 75_776), (1, 386_607), (0, 0), (1, 414_775)]
+
+
+def test_no_temp_folder_is_a_clean_error(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    pytest.importorskip("synthbiz")
+    out = tmp_path / "page.html"
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path / "none"))
+    assert main(["--out", str(out)]) == 1
+    assert capsys.readouterr().out == "Error: cannot use a temp folder\n"
+    assert not out.exists()

@@ -21,6 +21,14 @@
     { "name": "span over a leap day", "dueDate": "2024-02-28", "asOf": "2024-03-01", "daysPastDue": 2, "bucket": "d1_30" },
     { "name": "span over a non leap February", "dueDate": "2025-02-28", "asOf": "2025-03-01", "daysPastDue": 1, "bucket": "d1_30" },
     { "name": "one year across a leap day", "dueDate": "2023-03-01", "asOf": "2024-03-01", "daysPastDue": 366, "bucket": "d91_plus" },
-    { "name": "one year with no leap day", "dueDate": "2025-03-01", "asOf": "2026-03-01", "daysPastDue": 365, "bucket": "d91_plus" }
-  ]
+    { "name": "one year with no leap day", "dueDate": "2025-03-01", "asOf": "2026-03-01", "daysPastDue": 365, "bucket": "d91_plus" },
+    { "name": "first year", "dueDate": "0001-01-01", "asOf": "0001-01-31", "daysPastDue": 30, "bucket": "d1_30" },
+    { "name": "leap day in year 4", "dueDate": "0004-02-28", "asOf": "0004-03-01", "daysPastDue": 2, "bucket": "d1_30" },
+    { "name": "due in 15 days in year 50", "dueDate": "0050-04-15", "asOf": "0050-03-31", "daysPastDue": -15, "bucket": "current" },
+    { "name": "from year 99 to year 100", "dueDate": "0099-12-31", "asOf": "0100-01-01", "daysPastDue": 1, "bucket": "d1_30" },
+    { "name": "year 100 has no leap day", "dueDate": "0100-02-28", "asOf": "0100-03-01", "daysPastDue": 1, "bucket": "d1_30" },
+    { "name": "first day to last day", "dueDate": "0001-01-01", "asOf": "9999-12-31", "daysPastDue": 3652058, "bucket": "d91_plus" },
+    { "name": "last day seen from the first", "dueDate": "9999-12-31", "asOf": "0001-01-01", "daysPastDue": -3652058, "bucket": "current" }
+  ],
+  "refusedDates": ["0000-01-01", "0000-02-29", "0000-12-31", "0100-02-29", "2025-02-29", "10000-01-01", "99-01-01"]
 }

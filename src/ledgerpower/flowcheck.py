@@ -35,6 +35,7 @@ from ledgerpower.solutioncheck import (
     Finding,
     ReadError,
     XmlRefused,
+    finder_file,
     list_folder,
     parse_xml,
     read_bytes,
@@ -702,7 +703,7 @@ def check_flow(path: Path, solution_root: Path) -> list[Finding]:
 
 def check_workflows(solution_root: Path) -> list[Finding]:
     folder = solution_root / "Workflows"
-    names = [entry.name for entry in list_folder(folder)]
+    names = [e.name for e in list_folder(folder) if not finder_file(e)]
     flows = [name for name in names if name.endswith(".json")]
     if not flows:
         message = "no flow file in the Workflows folder"

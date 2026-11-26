@@ -273,6 +273,14 @@ public sealed class LoaderTests : IDisposable
         Assert.Equal("the formula folder is empty", error.Message);
     }
 
+    [Fact]
+    public void AFinderFileInTheFolderIsSkipped()
+    {
+        File.WriteAllText(Path.Combine(folder, "Probe.fx.yaml"), Good);
+        File.WriteAllText(Path.Combine(folder, ".DS_Store"), "x");
+        Assert.Single(FormulaLoader.LoadFolder(folder));
+    }
+
     [Theory]
     [InlineData("Probe.fx.yml")]
     [InlineData("Probe.FX.YAML")]

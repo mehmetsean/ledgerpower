@@ -15,6 +15,7 @@ from hypothesis import strategies as st
 from ledgerpower.flowcheck import check_flow, check_workflows
 from ledgerpower.flowsim import MAX_ACTIONS
 from ledgerpower.solutioncheck import MAX_BYTES, Finding, parse_xml
+from tests import solution_support
 from tests.flow_support import FILE, FLOW, WAIT, definition, load_flow
 from tests.solution_support import ROOT, SOURCE, copy_solution, edit
 
@@ -1000,7 +1001,7 @@ def test_workflows_folder_needs_a_flow(tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize(
-    "name", ["notes.txt", "Other.JSON", ".DS_Store", "lonely.json.data.xml"]
+    "name", ["notes.txt", "Other.JSON", ".ds_store", "lonely.json.data.xml"]
 )
 def test_unexpected_entry_in_workflows_is_a_finding(tmp_path: Path, name: str) -> None:
     root = copy_solution(tmp_path / "src")
@@ -1008,6 +1009,35 @@ def test_unexpected_entry_in_workflows_is_a_finding(tmp_path: Path, name: str) -
     assert [(item.file, item.message) for item in check_workflows(root)] == [
         (name, "not a flow file or the data file of one")
     ]
+
+
+def test_a_finder_file_in_workflows_is_skipped(tmp_path: Path) -> None:
+    root = copy_solution(tmp_path / "src")
+    (root / "Workflows" / ".DS_Store").write_bytes(b"x")
+    assert check_workflows(root) == []
+
+
+def test_a_test_copy_leaves_finder_files_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    source = tmp_path / "source"
+    (source / "Roles").mkdir(parents=True)
+    (source / "Roles" / ".DS_Store").write_bytes(b"x")
+    (source / "Roles" / "a.xml").write_bytes(b"x")
+    monkeypatch.setattr(solution_support, "SOURCE", source)
+    root = copy_solution(tmp_path / "src")
+    assert sorted(p.name for p in root.rglob("*")) == ["Roles", "a.xml"]
+
+
+@pytest.mark.parametrize("kind", ["folder", "link"])
+def test_only_a_plain_finder_file_is_skipped(tmp_path: Path, kind: str) -> None:
+    root = copy_solution(tmp_path / "src")
+    path = root / "Workflows" / ".DS_Store"
+    if kind == "folder":
+        path.mkdir()
+    else:
+        path.symlink_to(root / "Other" / "Solution.xml")
+    assert [item.file for item in check_workflows(root)] == [".DS_Store"]
 
 
 def test_every_flow_in_the_folder_is_checked(tmp_path: Path) -> None:

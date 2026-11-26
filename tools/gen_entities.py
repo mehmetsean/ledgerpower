@@ -7,6 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from xml.sax.saxutils import quoteattr
 
+from ledgerpower.files import linked_parent
 from ledgerpower.money import MAX_CENTS, cents_to_amount
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -321,7 +322,7 @@ def problems(root: Path) -> list[str]:
 def write_file(root: Path, name: str, text: str) -> None:
     target = root / name
     folder = target.parent
-    if target.is_symlink() or folder.is_symlink():
+    if target.is_symlink() or folder.is_symlink() or linked_parent(root, name):
         raise OSError(f"link not allowed: {name}")
     folder.mkdir(parents=True, exist_ok=True)
     temp = folder / (target.name + ".tmp")

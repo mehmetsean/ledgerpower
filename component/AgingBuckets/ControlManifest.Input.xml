@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8" ?>
 <manifest>
-  <control namespace="Tzk" constructor="AgingBuckets" version="0.0.1" display-name-key="AgingBuckets" description-key="AgingBuckets description" control-type="standard">
+  <control namespace="Tzk" constructor="AgingBuckets" version="0.1.0" display-name-key="AgingBuckets" description-key="AgingBuckets description" control-type="standard">
     <external-service-usage enabled="false">
     </external-service-usage>
     <data-set name="invoices" display-name-key="Invoices_Display_Key">

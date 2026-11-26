@@ -7,7 +7,9 @@ public sealed record AgingCase(
     string Name, DateOnly DueDate, DateOnly AsOf, decimal DaysPastDue, string Bucket);
 
 public sealed record AgingCases(
-    IReadOnlyDictionary<string, string> Labels, IReadOnlyList<AgingCase> Cases);
+    IReadOnlyDictionary<string, string> Labels,
+    IReadOnlyList<AgingCase> Cases,
+    IReadOnlyList<string> RefusedDates);
 
 public static class SharedCases
 {
@@ -30,7 +32,10 @@ public static class SharedCases
                 throw new LoadException("case file: no cases or a bucket with no label");
             }
 
-            return new AgingCases(labels, cases);
+            var refused = root.TryGetProperty("refusedDates", out var list)
+                ? list.EnumerateArray().Select(Text).ToList()
+                : [];
+            return new AgingCases(labels, cases, refused);
         }
         catch (Exception error) when (error
             is JsonException or KeyNotFoundException or InvalidOperationException or FormatException

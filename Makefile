@@ -13,7 +13,7 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 NODE_DIR := component
 FX_DIR := powerfx/LedgerPower.Fx.Tests
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow fx pack demo node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write demo node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
@@ -43,7 +43,7 @@ lint:
 	$(VENV)/bin/ruff check . && $(VENV)/bin/ruff format --check .
 
 types:
-	$(VENV)/bin/mypy --strict src tests tools
+	$(VENV)/bin/mypy --strict src tests tools benchmarks
 
 dashes:
 	@! LC_ALL=C git grep -nIP --untracked '$(DASHRE)' -- .
@@ -63,6 +63,15 @@ connector:
 flow:
 	$(VENV)/bin/python -m ledgerpower.flowcheck solution/src
 
+settings:
+	$(VENV)/bin/python -m ledgerpower.settings solution/deployment-settings.json solution/src
+
+stamp:
+	$(VENV)/bin/python tools/stamp_version.py --write
+
+version:
+	$(VENV)/bin/python tools/stamp_version.py --check
+
 fx:
 	dotnet restore $(FX_DIR) --locked-mode --disable-build-servers
 	dotnet format $(FX_DIR) --verify-no-changes --no-restore
@@ -71,9 +80,15 @@ fx:
 demo:
 	$(VENV)/bin/python tools/build_demo.py
 
+bench:
+	$(VENV)/bin/python -m benchmarks.planted --check
+
+bench-write:
+	$(VENV)/bin/python -m benchmarks.planted --write
+
 pack:
 	cd solution && dotnet build
-	$(VENV)/bin/python -m ledgerpower.zipcheck solution/bin/Debug/ledgerpower.zip solution/src component/AgingBuckets/ControlManifest.Input.xml
+	$(VENV)/bin/python -m ledgerpower.zipcheck solution/bin/Debug/ledgerpower.zip solution/src component/AgingBuckets/ControlManifest.Input.xml VERSION
 
 node-lint:
 	cd $(NODE_DIR) && npm run lint
@@ -89,4 +104,4 @@ node-build: node-telemetry
 	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
 	@echo bundle check ok
 
-check: lint types dashes test solution connector flow fx node-lint node-types node-test node-build pack
+check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build pack bench

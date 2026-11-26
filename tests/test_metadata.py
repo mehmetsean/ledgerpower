@@ -1,10 +1,19 @@
 import json
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 LICENSE_LINE = "Copyright (c) 2026 Mehmet Tuzunkan. All rights reserved."
+
+
+UPLOAD = (
+    "!github.event.repository.private && github.event_name == 'push' "
+    "&& github.ref == 'refs/heads/main'"
+)
 
 
 def test_license_is_the_template_with_the_year() -> None:
@@ -49,9 +58,33 @@ def test_nuget_sources_are_cleared_and_only_nuget_org_is_mapped() -> None:
 def test_workflow_actions_are_pinned_to_full_hashes() -> None:
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     uses = re.findall(r"uses: (\S+)", text)
-    assert len(uses) == 4
+    assert len(uses) == 5
     assert all(re.fullmatch(r"[\w./-]+@[0-9a-f]{40}", u) for u in uses)
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
+
+
+def test_the_zip_is_uploaded_only_when_the_repo_is_not_private() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    steps = [s for s in re.split(r"(?m)^      - ", text) if "upload-artifact@" in s]
+    assert len(steps) == 1
+    first = steps[0].splitlines()[0]
+    assert first == f"if: ${{{{ {UPLOAD} }}}}"
+    assert "          path: solution/bin/Debug/ledgerpower.zip\n" in steps[0]
+    assert "          if-no-files-found: error\n" in steps[0]
+    job = text.split("\n  ci:\n")[0]
+    last = re.split(r"(?m)^      - ", job)[-1]
+    assert "upload-artifact@" in last
+    assert job.index("run: make bench") < job.index("upload-artifact@")
+
+
+def test_every_setup_or_upload_action_skips_a_private_repo() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    steps = [s for s in re.split(r"(?m)^      - ", text) if "uses: " in s]
+    others = [s for s in steps if "actions/checkout@" not in s]
+    assert len(others) == 4
+    setup = "if: ${{ !github.event.repository.private }}\n"
+    assert [s.startswith(setup) for s in others] == [True, True, True, False]
+    assert others[3].startswith(f"if: ${{{{ {UPLOAD} }}}}\n")
 
 
 def test_python_install_uses_hashes() -> None:
@@ -166,3 +199,72 @@ def test_notices_name_every_fx_package_and_version() -> None:
     lock = fx_lock()
     assert len(lock) > 5
     assert {name: listed.get(name) for name in lock} == lock
+
+
+def test_notices_name_every_action_of_the_workflow() -> None:
+    text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
+    used = re.findall(r"uses: ([\w./-]+)@[0-9a-f]{40} # v([0-9.]+)", text)
+    assert len(used) == len(re.findall("uses: ", text)) == 5
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    for name, version in used:
+        assert f"\n- {name} {version}: MIT\n" in notices, name
+
+
+def git(*args: str) -> str:
+    command = ["git", "-c", "core.excludesFile=/dev/null", *args]
+    done = subprocess.run(
+        command, cwd=ROOT, capture_output=True, text=True, timeout=60, check=False
+    )
+    assert done.returncode in (0, 1), done.stderr
+    return done.stdout
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "settings.json",
+        "connector/settings.json",
+        "deployment-settings.json",
+        "deployment-settings.filled.json",
+        "my-settings-prod.json",
+        "solution/prod.settings.json",
+        "solution/src/deployment-settings.json",
+        "solution/Settings.json",
+        "proof/DeploymentSettings.json",
+        "settings.prod.json",
+        "prod_settings.json",
+        "deployment_settings_prod.json",
+        "deploymentSettings-test.json",
+        "solution/src/.DS_Store",
+    ],
+)
+def test_a_filled_settings_copy_is_ignored(name: str) -> None:
+    assert git("check-ignore", "--no-index", name) == f"{name}\n"
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "src/ledgerpower/schemas/settings_schema.json",
+        "src/ledgerpower/settings_schema.json",
+        "src/ledgerpower/usersettingsmap.json",
+        "powerfx/launchSettings.json",
+        "src/ledgerpower/settings.py",
+    ],
+)
+def test_an_unrelated_file_is_not_ignored(name: str) -> None:
+    assert git("check-ignore", "--no-index", name) == ""
+
+
+@pytest.mark.parametrize(
+    "name", ["settings_prod.json", "devsettings.json", "prodSettings.json"]
+)
+def test_a_name_with_no_clean_pattern_is_not_ignored(name: str) -> None:
+    assert git("check-ignore", "--no-index", name) == ""
+
+
+def test_no_tracked_file_is_ignored() -> None:
+    kept = "solution/deployment-settings.json"
+    assert git("check-ignore", "--no-index", kept) == ""
+    assert kept in git("ls-files").splitlines()
+    assert git("ls-files", "-ci", "--exclude-standard") == ""
