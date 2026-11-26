@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import quote, urlencode
 
 from ledgerpower.money import cents_to_amount
+from ledgerpower.notice import NOTICE
 from ledgerpower.proof.config import GUID, Config, ConfigError, Redactor, load_config
 from ledgerpower.proof.runner import DryRunner, ProofError, RealRunner, Reply, Runner
 from ledgerpower.synthmap import parse_cents, parse_date
@@ -623,6 +624,7 @@ class Proof:
 
     def evidence(self, stamp: str, left: list[str]) -> dict[str, str]:
         result = {
+            "notice": NOTICE,
             "started": stamp,
             "sign_in": "service principal" if self.config.app_id else "interactive",
             "steps": [vars(r) for r in self.records],
@@ -631,7 +633,7 @@ class Proof:
         shots = "".join(f"- [ ] {name}\n" for name in SCREENSHOTS)
         return {
             "results.json": self.redact.shown(json.dumps(result, indent=2)) + "\n",
-            "screenshots.md": f"# Screenshots to take by hand\n\n{shots}",
+            "screenshots.md": f"# Screenshots to take by hand\n\n{shots}\n{NOTICE}\n",
         }
 
     def write_evidence(self, stamp: str, left: list[str]) -> None:

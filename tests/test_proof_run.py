@@ -8,6 +8,7 @@ import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
+from ledgerpower.notice import NOTICE
 from ledgerpower.proof.run import (
     ROOT,
     SAMPLE,
@@ -218,6 +219,8 @@ def test_evidence_folder_and_screenshot_list() -> None:
     assert fake.saved_folder.parent == ROOT / "evidence"
     assert sorted(fake.saved) == ["results.json", "screenshots.md"]
     assert fake.saved["screenshots.md"].count("- [ ] ") == len(SCREENSHOTS) == 9
+    assert result(fake)["notice"] == NOTICE
+    assert fake.saved["screenshots.md"].endswith(f"\n{NOTICE}\n")
 
 
 def test_existing_solution_stops_and_is_never_deleted() -> None:
