@@ -6,7 +6,7 @@ import typescriptEslint from "typescript-eslint";
 
 export default [
   {
-    ignores: ["**/generated/", "coverage/", "out/", "eslint.config.mjs", "vitest.config.mts"],
+    ignores: ["**/generated/", "coverage/", "out/", "eslint.config.mjs", "vitest.config.mts", "bench/run.mjs"],
   },
   eslintjs.configs.recommended,
   ...typescriptEslint.configs.recommended,

@@ -13,7 +13,7 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 NODE_DIR := component
 FX_DIR := powerfx/LedgerPower.Fx.Tests
 
-.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write demo demo-check node-lint node-types node-test node-build check
+.PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write demo demo-check node-bench node-bench-write node-lint node-types node-test node-build check
 
 setup: node-version
 	uv venv --clear --python $(PY) $(VENV)
@@ -109,4 +109,12 @@ node-build: node-telemetry
 	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
 	@echo bundle check ok
 
-check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build demo-check pack bench
+node-bench:
+	$(MAKE) node-build
+	cd $(NODE_DIR) && node bench/run.mjs --check
+
+node-bench-write:
+	$(MAKE) node-build
+	cd $(NODE_DIR) && node bench/run.mjs --write
+
+check: lint types dashes test solution connector flow settings version fx node-lint node-types node-test node-build demo-check node-bench pack bench
