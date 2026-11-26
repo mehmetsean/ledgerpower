@@ -6,6 +6,8 @@ from datetime import date
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from tools.build_demo import (
     AS_OF,
     DEFAULT_OUT,
@@ -336,21 +338,37 @@ def test_status_rows_by_hand() -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
+    ("text", "message"),
     [
-        "",
-        "## Parts of the solution\n| A | yes | Never run | x |\n",
-        "## Parts of the solution\n| A | yes |\n",
+        ("", "the status table is empty"),
+        (
+            "## Parts of the solution\n| A | yes | Never run | x |\n",
+            "a status row has no label",
+        ),
+        ("## Parts of the solution\n| A | yes |\n", "a status row has no label"),
     ],
 )
-def test_a_bad_status_table_is_an_error(text: str) -> None:
-    with pytest.raises(SynthError):
+def test_a_bad_status_table_is_an_error(text: str, message: str) -> None:
+    with pytest.raises(SynthError, match=exact(message)):
         status_rows(text)
+
+
+@given(st.text(max_size=80))
+def test_any_status_text_is_read_or_refused(text: str) -> None:
+    for page in (text, f"## Parts of the solution\n|{text}|\n"):
+        try:
+            assert status_rows(page)
+        except SynthError as error:
+            assert str(error) in (
+                "the status table is empty",
+                "a status row has no label",
+            )
 
 
 @pytest.mark.parametrize("text", ["a</script>b", "a</SCRIPT >", "<!--"])
 def test_a_script_cannot_end_its_element(text: str) -> None:
-    with pytest.raises(SynthError, match="would end its element"):
+    message = "a script holds text that would end its element"
+    with pytest.raises(SynthError, match=exact(message)):
         script_text(text)
 
 
@@ -561,6 +579,23 @@ def test_page_names_the_data_tag_that_data_md_pins(synth_dir: Path) -> None:
         f"synthbiz {SYNTH_TAG} (seed {SYNTH_SEED}, {SYNTH_MONTHS} months"
         in build_page(synth_dir, BUNDLE_TEXT)
     )
+
+
+def test_five_invoices_by_hand_beside_the_golden_totals(tmp_path: Path) -> None:
+    from ledgerpower.aging import build_buckets
+
+    data = folder(
+        tmp_path,
+        "A,2025-06-01,2025-06-30,100\n"
+        "B,2025-05-01,2025-05-31,200\n"
+        "C,2025-04-01,2025-05-01,400\n"
+        "D,2025-03-01,2025-04-01,800\n"
+        "E,2025-01-01,2025-03-31,1600\n",
+        "",
+    )
+    day = date(2025, 6, 30)
+    got = [(b.count, b.total_cents) for b in build_buckets(open_rows(data, day), day)]
+    assert got == [(1, 100), (1, 200), (1, 400), (1, 800), (1, 1600)]
 
 
 def test_golden_totals_for_seed_42_on_30_june(synth_dir: Path) -> None:

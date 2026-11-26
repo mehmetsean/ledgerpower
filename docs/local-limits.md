@@ -68,6 +68,7 @@ Tried on one machine (macOS, arm64) with Power Platform CLI 2.16.1 (`.config/dot
 | `solution pack` with the `Workflow` element inside `Other/Customizations.xml`, then `solution unpack` | Pack printed that the `Workflows` element has unexpected children and that the processing of that component would be skipped, and listed the flow root component as not defined. Unpack wrote the element to a `.data.xml` file beside the flow JSON and left `<Workflows />` empty. With the source in that layout, pack processed the flow | Ran locally; observed once, not reproduced by a script |
 | `solution pack`, `unpack` and `dotnet build` with the flow, two environment variable definitions and two connection references | Exit 0. The zip holds the flow JSON and the variable files, `customizations.xml` lists the flow and the connection references, and the round trip shows no difference. Pack prints that the two variable root components (type 380) are "not defined in customizations". The source has to list root components in the order unpack writes (29 and 380 before 62) | Ran locally; `make pack` and `tests/test_roundtrip_cli.py` repeat the pack and the round trip |
 | `solution list`, `solution import`, `solution export`, `pcf push`, `connector list`, `connector create`, `org who` | Each stopped at once with "No profiles were found on this computer. Please run 'pac auth create' to create one." Nothing was sent to an environment | Ran locally (refused); observed once, not reproduced by a script |
+| `help` of `auth create`, `auth delete`, `auth clear`, `auth list`, `org who`, `solution list`, `solution import`, `solution delete`, `connector`, `connector create` and `connector list` | Printed the options that the proof script uses. `connector` lists `list`, `init`, `create`, `download` and `update`, and no delete command | Ran locally; observed once, not reproduced by a script |
 | `solution publish`, `delete`, `upgrade`, `online-version`, `clone`, `sync`, `add-solution-component`, `solution check`, `connector update` and `connector download` | Not tried. They need an environment, and `solution check` uploads the zip | Written, not run yet |
 
 Other things seen:
@@ -77,6 +78,14 @@ Other things seen:
 - The YAML source layout: `solution unpack help` lists no option for a source format, and no other local command was found that writes that layout. The pages that describe it name Git integration and `pac solution clone`, which need an environment. See [ADR 1](adr/0001-xml-solution-layout.md).
 - A pack that succeeds does not show that an import succeeds.
 - With a `.DS_Store` file in `Roles` or in `Entities/tzk_invoice/SavedQueries`, `solution pack` failed with "Data at the root level is invalid. Line 1, position 1" (observed once, not reproduced by a script).
+
+## Browser check of the demo pages, by hand
+
+Done on 2026-11-25 on one machine. No script in this repo repeats it.
+
+- A browser tool outside this repo opened both pages at 1366 and 390 px width and ran axe: no console error, no horizontal overflow, no axe violation.
+- With Playwright at 360 px width and reduced motion set, the page was as wide as the window on both pages. Tab and Enter followed the links between the pages, Tab reached the date picker, and an arrow key changed the date and the table. No request left the local files.
+- The two screenshots under docs/screenshots/ are of the run page. Their metadata was removed.
 
 ## Settings file compared with `create-settings`
 
