@@ -8,6 +8,7 @@ from ledgerpower.flowsim import (
     MAX_DEPTH,
     MAX_DIGITS,
     MAX_EXPRESSION,
+    MAX_RUN_TEXT,
     MAX_TEXT,
 )
 from ledgerpower.solutioncheck import MAX_BYTES
@@ -177,7 +178,8 @@ def test_flow_limits_in_the_docs_are_the_code_constants() -> None:
         f"with at most {MAX_ACTIONS} actions",
     ):
         assert phrase in spec, phrase
-    assert f"A `concat` result has at most {MAX_TEXT} characters" in adr
+    assert f"A `concat` or `toLower` result has at most {MAX_TEXT} characters" in adr
+    assert f"are text have at most {MAX_RUN_TEXT} characters in total" in adr
     variable = (
         ROOT
         / "solution/src/environmentvariabledefinitions/tzk_approvalthresholdcents"

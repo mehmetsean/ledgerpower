@@ -25,7 +25,9 @@ NOTICE = (
 )
 DISCLAIMER = (
     "Decision support only. Not legal, tax, accounting or assurance advice. "
-    "No guarantee of compliance."
+    "No guarantee of compliance. The approval example is an illustration on "
+    "synthetic data, not a control design for any real company, and its output "
+    "is an analysis."
 )
 STYLE = """:root {
   color-scheme: light dark;

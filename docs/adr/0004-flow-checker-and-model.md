@@ -15,6 +15,15 @@ Context: the approval flow is one JSON file, `solution/src/Workflows/InvoiceAppr
 
 The status is written before the row on purpose: the row is the last step of the main line, so the failure steps in point 6 do not have to ask whether a row exists. There is no condition action.
 
+## Picking the decision
+
+Options:
+
+- Condition actions (If) with branches. Each outcome is its own branch that a reader can follow. The status write and the row write would be repeated in the branches or fed by variables, and the checker and the model would need the If type with nested actions.
+- One Compose step that returns the decision. One status write and one row write follow it, and the checker and the model need no nested actions.
+
+Decision: one Compose step, because the main line then has one status write and one row write, and the checker and the model stay small. The cost is one long expression with nested `if` calls that is hard to read, and no separate step per outcome.
+
 ## Schema
 
 Options:
@@ -35,11 +44,11 @@ The check uses the `jsonschema` package with an empty registry, so a reference t
 
 ## Model
 
-`src/ledgerpower/flowsim.py` is a model of our reading of the workflow rules. It is not the service, and its tests start with `test_model_`.
+`src/ledgerpower/flowsim.py` is a model of our reading of the workflow rules. It is not the service. The tests in `tests/test_flowsim.py` start with `test_model_`, and one test there checks the names.
 
 It models: the trigger conditions, `runAfter` (every listed step must have ended in a listed status, otherwise the step is Skipped), Compose, results that the test gives for connector steps (Succeeded, Failed or TimedOut; Succeeded with an empty body if none is given), and the functions `if`, `equals`, `greaterOrEquals`, `or`, `toLower`, `coalesce` and `concat` with `parameters`, `actions`, `outputs` and `triggerOutputs`.
 
-It reads expressions narrowly. An expression is one call that starts with `@`, with calls, quoted text and whole numbers as arguments, and `?['key']` or `?[0]` after a call. Text with `@{`, `@@`, other function names and other access forms are refused. The parameter value is its `defaultValue`. The model evaluates every argument of a call. `equals` takes only simple values, `concat` and `toLower` take only text, `greaterOrEquals` takes only numbers, and `if` and `or` need true or false where they test a condition. A `concat` result has at most 100000 characters. Whether the service is as strict, or as lenient, is not known.
+It reads expressions narrowly. An expression is one call that starts with `@`, with calls, quoted text and whole numbers as arguments, and `?['key']` or `?[0]` after a call. Text with `@{`, `@@`, other function names and other access forms are refused. The parameter value is its `defaultValue`. The model evaluates every argument of a call. `equals` takes only simple values, `concat` and `toLower` take only text, `greaterOrEquals` takes only numbers, and `if` and `or` need true or false where they test a condition. A `concat` or `toLower` result has at most 100000 characters. In one run, the expression results in action inputs that are text have at most 1000000 characters in total; an expression whose text does not fit makes its step Failed. Other values are not counted. Whether the service is as strict, or as lenient, is not known.
 
 It does not model: time, retries, the time limit of the approval, the status of the whole run, parallel timing, connector behavior, throttling or permissions.
 
@@ -60,6 +69,10 @@ Not checked against a page, a tool or an environment: the prefixes `item/`, `sub
 ## Limits
 
 - The same-person rule compares text. `tzk_enteredby` is a text column: a person with write on invoices can type another name or change it. Another address of the same person is not detected. Spaces are not trimmed. Only the first response is read.
-- If a failure step that writes the Missing row fails, no row is written. If the status reset fails, the invoice keeps the status an earlier step left, which can be Approved while the only row says Missing.
+- If a failure step that writes the Missing row fails, no row is written. If the status reset fails, the invoice keeps the status it had before the reset, which can be Approved while the only row says Missing.
 - If a write reports Failed or TimedOut but the row was stored, a second row is written.
 - Two columns of the row, `tzk_approver` and `tzk_decidedon`, are written only by the main line.
+- `tests/test_flowsim.py` has model cases for untrimmed spaces (`test_model_surrounding_space_is_not_trimmed_in_the_same_person_rule`), a failed status reset (`test_model_failed_reopen_still_writes_one_row`) and a failed Missing row (`test_model_failed_failure_row_leaves_no_row`).
+- After a handled failure the failure steps can end Succeeded, and the flow has no Terminate action, so the service may report the run as Succeeded. This is our reading and was not verified.
+- The approval is not a real control. The clerk role has create and write on `tzk_invoice` ([ADR 9](0009-dataverse-tables-and-cents.md)), and the flow is written to start only when a row is created. So the role files let a person with that role create an invoice below the threshold and raise the amount later with no approval, set the status to Approved by hand with no approval row, and raise the amount while an approval is pending, or after it, and still leave the invoice Approved. An invoice that the flow sets back to Open (for example after a timeout, an answer from the entering user or a failed step) gets no new approval from this flow. The condition reads only `tzk_amountcents`: `tzk_amount` is a separate column and nothing in these files keeps the two equal.
+- The flow puts no amount column and no vendor column into the approval request. Its title is the invoice name, and its details are the entering user and one fixed sentence, so the request text does not show the approver the amount or the vendor.
