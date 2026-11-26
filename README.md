@@ -67,7 +67,7 @@ If port 8000 is taken, add `--port 0` to step 3 and use the address it prints. T
 - The flow compares the responder only with `tzk_enteredby`, never with the approver address variable (`tzk_approveremail`), so an answer from another responder counts.
 - The element that binds the component to the invoice view was written from our reading of the format. No tool reads it.
 - `pac solution pack` and `dotnet build` print a warning that the app module, the site map and the two environment variables are root components "not defined in customizations". Their files are in the zip and the round trip keeps them; what the warning means for an import is not known.
-- The Power Fx formulas ran on the open-source interpreter only. It is not the runtime of an app. The test project sets the time zone to UTC and the culture to invariant; without that, a day count and a text comparison changed in a test (ADR 5). `SamePersonCheck` compares text and is not a control.
+- The Power Fx formulas ran on the open-source interpreter only. It is not the runtime of an app. The test project sets the time zone to UTC and the culture to invariant; in tests, the zone `America/New_York` changed a day count and the culture `tr-TR` changed a text comparison (ADR 5). `SamePersonCheck` compares text and is not a control.
 - The demo page uses a Python version of the bucket logic. The built component is not mounted in a page or in an app.
 - The CLI rows in docs/local-limits.md marked "observed once, not reproduced by a script" were typed by hand once.
 - The CI branch that runs on `ubuntu-latest` (setup-uv, setup-dotnet and setup-node) has never run. See [docs/local-limits.md](docs/local-limits.md).
