@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-// @ts-expect-error jsdom ships no types
+// @ts-expect-error untyped
 import { JSDOM } from "jsdom";
 import { describe, expect, it } from "vitest";
 

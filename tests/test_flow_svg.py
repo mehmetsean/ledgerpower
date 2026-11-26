@@ -2,6 +2,8 @@ import re
 import xml.etree.ElementTree as ET
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 from tools.flow_svg import DiagramError, read_mermaid, render_svg
 
 from ledgerpower.flowcheck import to_mermaid
@@ -48,9 +50,24 @@ def test_names_are_escaped() -> None:
 
 
 @pytest.mark.parametrize(
-    "text",
-    ["", "graph LR\n", "flowchart TD\n  x --> y\n", "flowchart TD\n  n0 --> n1\n"],
+    ("text", "message"),
+    [
+        ("", "not a flowchart made by to_mermaid"),
+        ("graph LR\n", "not a flowchart made by to_mermaid"),
+        ("flowchart TD\n  x --> y\n", "unknown line in the flowchart"),
+        ("flowchart TD\n  n0 --> n1\n", "a link names an unknown node"),
+    ],
 )
-def test_other_text_is_refused(text: str) -> None:
-    with pytest.raises(DiagramError):
+def test_other_text_is_refused(text: str, message: str) -> None:
+    with pytest.raises(DiagramError, match=f"^{re.escape(message)}$"):
         read_mermaid(text)
+
+
+@given(st.text(max_size=80))
+def test_any_text_is_drawn_or_refused(text: str) -> None:
+    for chart in (text, f"flowchart TD\n{text}", f'flowchart TD\n  n0["{text}"]\n'):
+        try:
+            svg = render_svg(chart)
+        except DiagramError:
+            continue
+        assert svg.startswith("<svg ") and svg.endswith("</svg>")
