@@ -1,3 +1,5 @@
+import re
+
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
@@ -10,6 +12,14 @@ from ledgerpower.proof.config import (
     load_config,
 )
 from tests.proof_support import ENV, SECRET, SENSITIVE, TENANT
+
+URL_MESSAGE = "the environment URL must be https://<name>.dynamics.com"
+BOTH = "set both LEDGERPOWER_APP_ID and LEDGERPOWER_CLIENT_SECRET or none"
+API = "LEDGERPOWER_API_HOST must be a public https host name"
+
+
+def exact(message: str) -> str:
+    return f"^{re.escape(message)}$"
 
 
 @pytest.mark.parametrize(
@@ -65,7 +75,7 @@ def test_a_dynamics_url_is_accepted(url: str) -> None:
     ],
 )
 def test_any_other_url_is_refused(url: str) -> None:
-    with pytest.raises(ConfigError, match="the environment URL must be"):
+    with pytest.raises(ConfigError, match=exact(URL_MESSAGE)):
         check_url(url)
 
 
@@ -94,34 +104,40 @@ def test_interactive_needs_only_url_and_tenant() -> None:
     assert config.app_id == "" and config.secret == ""
 
 
+ID = "LEDGERPOWER_{} must be an id (8-4-4-4-12)"
+TEXT = "LEDGERPOWER_{} must be 8 or more ASCII characters"
+LINK = "LEDGERPOWER_{}_CONNECTION_ID is not a connection id"
+MAIL = "LEDGERPOWER_APPROVER_EMAIL is not an email address"
+
+
 @pytest.mark.parametrize(
     ("name", "value", "message"),
     [
-        ("ENV_URL", "", "environment URL"),
-        ("TENANT_ID", "", "TENANT_ID must be an id"),
-        ("TENANT_ID", "a/../b", "TENANT_ID must be an id"),
-        ("APP_ID", "--help", "APP_ID must be an id"),
-        ("APP_ID", "", "set both"),
-        ("CLIENT_SECRET", "", "set both"),
-        ("CLIENT_SECRET", "short", "CLIENT_SECRET must be"),
-        ("CLIENT_SECRET", "line\nbreak-secret", "CLIENT_SECRET must be"),
-        ("API_KEY", "café-key-value", "API_KEY must be"),
-        ("DATAVERSE_CONNECTION_ID", "a b", "not a connection id"),
-        ("APPROVALS_CONNECTION_ID", "--x", "not a connection id"),
-        ("APPROVER_EMAIL", "nobody", "not an email address"),
-        ("API_HOST", "localhost", "public https host"),
-        ("API_HOST", "127.0.0.1", "public https host"),
-        ("API_HOST", "http://api.contoso.net", "public https host"),
-        ("API_HOST", "api.contoso.net/x", "public https host"),
-        ("API_HOST", "ledgerpower-api.example.invalid", "public https host"),
-        ("API_HOST", "a.net@evil.net", "public https host"),
+        ("ENV_URL", "", URL_MESSAGE),
+        ("TENANT_ID", "", ID.format("TENANT_ID")),
+        ("TENANT_ID", "a/../b", ID.format("TENANT_ID")),
+        ("APP_ID", "--help", ID.format("APP_ID")),
+        ("APP_ID", "", BOTH),
+        ("CLIENT_SECRET", "", BOTH),
+        ("CLIENT_SECRET", "short", TEXT.format("CLIENT_SECRET")),
+        ("CLIENT_SECRET", "line\nbreak-secret", TEXT.format("CLIENT_SECRET")),
+        ("API_KEY", "caf\u00e9-key-value", TEXT.format("API_KEY")),
+        ("DATAVERSE_CONNECTION_ID", "a b", LINK.format("DATAVERSE")),
+        ("APPROVALS_CONNECTION_ID", "--x", LINK.format("APPROVALS")),
+        ("APPROVER_EMAIL", "nobody", MAIL),
+        ("API_HOST", "localhost", API),
+        ("API_HOST", "127.0.0.1", API),
+        ("API_HOST", "http://api.contoso.net", API),
+        ("API_HOST", "api.contoso.net/x", API),
+        ("API_HOST", "ledgerpower-api.example.invalid", API),
+        ("API_HOST", "a.net@evil.net", API),
     ],
 )
 def test_bad_variables_are_refused_without_echo(
     name: str, value: str, message: str
 ) -> None:
     env = {**ENV, f"LEDGERPOWER_{name}": value}
-    with pytest.raises(ConfigError, match=message) as caught:
+    with pytest.raises(ConfigError, match=exact(message)) as caught:
         load_config(env)
     assert not value or value not in str(caught.value)
 

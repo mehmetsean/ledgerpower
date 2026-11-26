@@ -1,4 +1,5 @@
 import io
+import re
 import subprocess
 import urllib.error
 import urllib.request
@@ -15,6 +16,10 @@ from ledgerpower.proof.runner import (
     Reply,
     child_env,
 )
+
+
+def exact(message: str) -> str:
+    return f"^{re.escape(message)}$"
 
 
 def test_children_never_get_the_proof_variables() -> None:
@@ -42,15 +47,18 @@ def test_command_returns_output_and_full_error(
     assert runner.command(["good"]) == "o" * 500 + "e"
     assert "LEDGERPOWER_CLIENT_SECRET" not in seen["env"]
     assert seen["cwd"] == tmp_path and "shell" not in seen
-    with pytest.raises(ProofError, match="^exit code 1: " + "o" * 500):
+    with pytest.raises(ProofError, match=exact("exit code 1: " + "o" * 500 + "e")):
         runner.command(["bad"])
 
 
 @pytest.mark.parametrize(
     ("raised", "message"),
     [
-        (subprocess.TimeoutExpired("secret", 1), "^command timed out$"),
-        (FileNotFoundError(2, "No such file"), "^command could not start: No such"),
+        (subprocess.TimeoutExpired("secret", 1), "command timed out"),
+        (
+            FileNotFoundError(2, "No such file"),
+            "command could not start: No such file",
+        ),
     ],
 )
 def test_command_errors_hold_no_argument(
@@ -63,7 +71,7 @@ def test_command_errors_hold_no_argument(
         raise raised
 
     monkeypatch.setattr(subprocess, "run", fake)
-    with pytest.raises(ProofError, match=message):
+    with pytest.raises(ProofError, match=exact(message)):
         RealRunner(tmp_path).command(["x", "secret"])
 
 
@@ -92,9 +100,10 @@ def test_request_over_a_fake_opener(
     assert seen[0].get_method() == "GET"
     reply = runner.request("DELETE", "https://a.example/missing", {}, None)
     assert reply == Reply(404, b"gone")
-    with pytest.raises(ProofError, match="request failed"):
+    down = "request failed: <urlopen error down>"
+    with pytest.raises(ProofError, match=exact(down)):
         runner.request("GET", "https://a.example/down", {}, None)
-    with pytest.raises(ProofError, match="only https"):
+    with pytest.raises(ProofError, match=exact("only https requests are sent")):
         runner.request("GET", "http://a.example/", {}, None)
     assert len(seen) == 3
 
@@ -119,11 +128,13 @@ def test_file_actions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert (tmp_path / "out" / "b").read_text("utf-8") == "text"
     folder = runner.temp_folder()
     assert folder.is_dir() and not folder.is_relative_to(tmp_path / "out")
+    runner.write_text(folder / "filled-settings.json", "x")
+    runner.write_text(folder / "apiDefinition.swagger.json", "y")
     runner.remove_folder(folder)
     assert not folder.exists()
     runner.save(tmp_path / "evidence" / "t", {"r.json": "{}"})
     assert (tmp_path / "evidence" / "t" / "r.json").read_text("utf-8") == "{}"
-    with pytest.raises(FileExistsError):
+    with pytest.raises(FileExistsError, match="File exists"):
         runner.save(tmp_path / "evidence" / "t", {})
     (tmp_path / "ap_invoices.csv").write_text(
         "invoice_id,invoice_date,due_date,amount_cents\nA,2025-01-01,2025-02-01,1\n",
@@ -143,3 +154,34 @@ def test_file_actions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("time.sleep", waited.append)
     runner.sleep(5)
     assert waited == [5]
+
+
+@pytest.mark.parametrize("extra", ["file", ".DS_Store", "link", "folder"])
+def test_a_temp_folder_with_anything_else_is_left(tmp_path: Path, extra: str) -> None:
+    folder = tmp_path / "t"
+    folder.mkdir()
+    (folder / "filled-settings.json").write_text("x", encoding="utf-8")
+    target = tmp_path / "target"
+    target.write_text("keep", encoding="utf-8")
+    if extra == "link":
+        (folder / "apiDefinition.swagger.json").symlink_to(target)
+    elif extra == "folder":
+        (folder / "apiDefinition.swagger.json").mkdir()
+    else:
+        (folder / extra).write_bytes(b"x")
+    before = sorted(p.name for p in folder.iterdir())
+    message = "the temp folder holds something else; left as it is"
+    with pytest.raises(ProofError, match=exact(message)):
+        RealRunner(tmp_path).remove_folder(folder)
+    assert sorted(p.name for p in folder.iterdir()) == before
+    assert target.read_text(encoding="utf-8") == "keep"
+
+
+def test_a_linked_temp_folder_is_left(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    (tmp_path / "link").symlink_to(real)
+    message = "the temp folder holds something else; left as it is"
+    with pytest.raises(ProofError, match=exact(message)):
+        RealRunner(tmp_path).remove_folder(tmp_path / "link")
+    assert real.is_dir() and (tmp_path / "link").is_symlink()

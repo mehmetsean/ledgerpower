@@ -1,6 +1,7 @@
 import json
 import os
 import shutil
+import stat
 import subprocess
 import tempfile
 import time
@@ -19,6 +20,7 @@ COMMAND_SECONDS = 3900
 WEB_SECONDS = 60
 MAX_REPLY = 5_000_000
 SEED_COLUMNS = ("invoice_id", "invoice_date", "due_date", "amount_cents")
+TEMP_FILES = ("filled-settings.json", "apiDefinition.swagger.json")
 
 
 class ProofError(Exception):
@@ -144,7 +146,15 @@ class RealRunner:
         path.write_text(text, encoding="utf-8")
 
     def remove_folder(self, folder: Path) -> None:
-        shutil.rmtree(folder)
+        found = list(folder.iterdir())
+        plain = all(
+            p.name in TEMP_FILES and stat.S_ISREG(p.lstat().st_mode) for p in found
+        )
+        if folder.is_symlink() or not plain:
+            raise ProofError("the temp folder holds something else; left as it is")
+        for path in found:
+            path.unlink()
+        folder.rmdir()
 
     def save(self, folder: Path, files: Mapping[str, str]) -> None:
         folder.mkdir(parents=True, exist_ok=False)

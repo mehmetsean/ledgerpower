@@ -2,23 +2,22 @@ import json
 import socket
 import subprocess
 from pathlib import Path
+from urllib.parse import urlsplit
 
 import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from ledgerpower.proof.config import load_config
 from ledgerpower.proof.run import (
     ROOT,
     SAMPLE,
     SCREENSHOTS,
-    Proof,
     has_solution,
     ids_for,
     main,
 )
 from ledgerpower.proof.runner import ProofError
-from tests.proof_support import ENV, NEW_CONNECTOR, SECRET, SENSITIVE, Fake
+from tests.proof_support import ENV, HOST, NEW_CONNECTOR, SECRET, SENSITIVE, Fake
 
 STORED = Path(__file__).parent / "fixtures" / "proof_dry_run.txt"
 
@@ -398,7 +397,7 @@ def test_solution_list_reading(output: str, found: bool) -> None:
 
 @pytest.mark.parametrize("output", ["", "no json", "[1]", "{}", "[", "[x]"])
 def test_an_unreadable_solution_list_is_an_error(output: str) -> None:
-    with pytest.raises(ProofError, match="cannot read the solution list"):
+    with pytest.raises(ProofError, match="^cannot read the solution list$"):
         has_solution(output)
 
 
@@ -421,6 +420,36 @@ def test_org_who_for_another_host_stops_the_run() -> None:
     assert deletes(fake) == ["dotnet tool run pac auth clear"]
 
 
-def test_proof_needs_no_import_to_build() -> None:
-    proof = Proof(load_config(ENV), Fake(), ROOT, lambda: "x", lambda line: None)
-    assert proof.left() == []
+def test_requests_go_only_to_three_hosts() -> None:
+    fake = Fake()
+    full_run(fake)
+    web = [e.split()[1] for e in fake.events if not e.startswith("dotnet ")]
+    web = [url for url in web if url.startswith("http")]
+    assert len(web) > 30
+    assert {urlsplit(url).netloc for url in web} == {
+        "login.microsoftonline.com",
+        HOST,
+        "api.contoso-test.net",
+    }
+
+
+def test_a_bad_seed_amount_is_a_failed_step() -> None:
+    class Bad(Fake):
+        def seed_rows(self, folder: Path) -> list[dict[str, str]]:
+            rows = super().seed_rows(folder)
+            rows[3]["amount_cents"] = "9" * 5000
+            return rows
+
+    fake = Bad()
+    full_run(fake)
+    assert statuses(fake)["load seed rows"] == "failed"
+    assert statuses(fake)["teardown: delete rows"] == "ok"
+
+
+@given(st.text(max_size=60))
+def test_any_solution_list_is_read_or_refused(text: str) -> None:
+    for output in (text, f"[{text}]", f'[{{"a": {text}}}]'):
+        try:
+            assert has_solution(output) in (True, False)
+        except ProofError as error:
+            assert str(error) == "cannot read the solution list"

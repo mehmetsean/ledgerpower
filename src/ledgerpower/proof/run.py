@@ -13,6 +13,7 @@ from urllib.parse import quote, urlencode
 from ledgerpower.money import cents_to_amount
 from ledgerpower.proof.config import GUID, Config, ConfigError, Redactor, load_config
 from ledgerpower.proof.runner import DryRunner, ProofError, RealRunner, Reply, Runner
+from ledgerpower.synthmap import parse_cents, parse_date
 
 ROOT = Path(__file__).resolve().parents[3]
 SOLUTION = "ledgerpower"
@@ -385,9 +386,9 @@ class Proof:
             self.invoice(
                 vendor,
                 row["invoice_id"],
-                int(row["amount_cents"]),
-                row["invoice_date"],
-                row["due_date"],
+                parse_cents(row["amount_cents"], "amount_cents"),
+                parse_date(row["invoice_date"], "invoice_date").isoformat(),
+                parse_date(row["due_date"], "due_date").isoformat(),
             )
         reply = self.api("GET", "tzk_invoices?$select=tzk_invoiceid&$count=true")
         total = reply.get("@odata.count")
