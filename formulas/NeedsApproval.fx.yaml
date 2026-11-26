@@ -1,0 +1,33 @@
+name: NeedsApproval
+result: boolean
+inputs:
+  amountCents: number
+  thresholdCents: number
+formula: >-
+  Or(IsBlank(amountCents), IsBlank(thresholdCents),
+  amountCents >= thresholdCents)
+cases:
+  - name: one cent below
+    inputs: {amountCents: 99999, thresholdCents: 100000}
+    expected: false
+  - name: at the threshold
+    inputs: {amountCents: 100000, thresholdCents: 100000}
+    expected: true
+  - name: one cent above
+    inputs: {amountCents: 100001, thresholdCents: 100000}
+    expected: true
+  - name: zero amount
+    inputs: {amountCents: 0, thresholdCents: 100000}
+    expected: false
+  - name: largest column amount
+    inputs: {amountCents: 2147483647, thresholdCents: 2147483647}
+    expected: true
+  - name: one cent below the largest threshold
+    inputs: {amountCents: 2147483646, thresholdCents: 2147483647}
+    expected: false
+  - name: no amount
+    inputs: {amountCents: null, thresholdCents: 100000}
+    expected: true
+  - name: no threshold
+    inputs: {amountCents: 5, thresholdCents: null}
+    expected: true

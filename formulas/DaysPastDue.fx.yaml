@@ -1,0 +1,21 @@
+name: DaysPastDue
+result: number
+inputs:
+  dueDate: date
+  asOf: date
+formula: >-
+  If(Or(IsBlank(dueDate), IsBlank(asOf)), Blank(),
+  DateDiff(dueDate, asOf, TimeUnit.Days))
+cases:
+  - name: not yet due
+    inputs: {dueDate: 2026-04-10, asOf: 2026-03-31}
+    expected: -10
+  - name: across a spring clock change
+    inputs: {dueDate: 2026-03-01, asOf: 2026-03-31}
+    expected: 30
+  - name: no due date
+    inputs: {dueDate: null, asOf: 2026-03-31}
+    expected: null
+  - name: no as-of date
+    inputs: {dueDate: 2026-03-31, asOf: null}
+    expected: null

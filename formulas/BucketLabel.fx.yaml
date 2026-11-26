@@ -1,0 +1,24 @@
+name: BucketLabel
+result: text
+inputs:
+  daysPastDue: number
+formula: >-
+  If(IsBlank(daysPastDue), Blank(),
+  daysPastDue <= 0, "Not yet due",
+  daysPastDue <= 30, "1 to 30 days late",
+  daysPastDue <= 60, "31 to 60 days late",
+  daysPastDue <= 90, "61 to 90 days late",
+  "Over 90 days late")
+cases:
+  - name: due today
+    inputs: {daysPastDue: 0}
+    expected: "Not yet due"
+  - name: one day late
+    inputs: {daysPastDue: 1}
+    expected: "1 to 30 days late"
+  - name: far past due
+    inputs: {daysPastDue: 4000}
+    expected: "Over 90 days late"
+  - name: no day count
+    inputs: {daysPastDue: null}
+    expected: null
