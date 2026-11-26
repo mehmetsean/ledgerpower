@@ -13,6 +13,8 @@ class WriteError(Exception):
 def replace_file(path: Path, data: bytes) -> None:
     name = clean(path.name)
     try:
+        if path.parent.is_symlink():
+            raise WriteError(f"the folder of {name} is a link")
         mode = os.lstat(path).st_mode
         if not stat.S_ISREG(mode):
             raise WriteError(f"{name} is not a regular file")

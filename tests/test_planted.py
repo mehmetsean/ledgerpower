@@ -20,6 +20,8 @@ from benchmarks.planted import (
     results_block,
     well_formed,
 )
+from hypothesis import event, given
+from hypothesis import strategies as st
 
 from ledgerpower.mutate import DOCUMENTED_EDITS, RULE_EDITS, copy_parts
 from ledgerpower.pac import PacError
@@ -27,6 +29,9 @@ from tests.solution_support import ROOT
 
 DOC = "docs/benchmark.md"
 BROKEN_ROLE = "broken-role-xml"
+
+
+PIECES = ["<!-- results start -->\n", "<!-- results end -->\n", "row\n"]
 
 
 def fake_pack(copy: Path) -> bool:
@@ -190,6 +195,34 @@ def test_write_restores_the_blocks(
 def test_bad_markers_are_a_clean_error(text: str, message: str) -> None:
     with pytest.raises(BenchError, match=f"^{re.escape(f'{DOC}: {message}')}$"):
         block(text, "results")
+
+
+@given(st.lists(st.sampled_from(PIECES) | st.text(max_size=10), max_size=8))
+def test_the_marker_reader_gives_only_the_clean_error(parts: list[str]) -> None:
+    text = "".join(parts)
+    try:
+        head, inside, tail = block(text, "results")
+    except BenchError:
+        event("refused")
+    else:
+        event("read")
+        assert head + inside + tail == text
+
+
+@pytest.mark.parametrize("content", [b"{", b"[]", b"{}", b"\xff"])
+def test_a_bad_tool_file_is_a_clean_error(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, content: bytes
+) -> None:
+    (tmp_path / ".config").mkdir()
+    (tmp_path / ".config" / "dotnet-tools.json").write_bytes(content)
+    monkeypatch.setattr(planted, "ROOT", tmp_path)
+    wanted = (
+        "cannot read .config/dotnet-tools.json"
+        if content == b"\xff"
+        else "cannot read the pinned CLI version"
+    )
+    with pytest.raises(BenchError, match=f"^{re.escape(wanted)}$"):
+        planted.machine_line()
 
 
 def test_a_missing_doc_is_a_clean_error(

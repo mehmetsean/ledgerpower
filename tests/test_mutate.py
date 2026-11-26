@@ -78,7 +78,7 @@ def test_each_copy_differs_from_the_source_in_its_one_file(seed: int) -> None:
     before = files(ROOT)
     planted = plant(ROOT, seed)
     try:
-        assert len({p.folder for p in planted}) == len(planted)
+        assert len({p.folder for p in planted}) == len(RULES) + len(DOCUMENTED)
         for item in planted:
             assert changed(item) == [item.file], item.name
             assert not item.folder.is_relative_to(ROOT)
@@ -90,6 +90,7 @@ def test_each_copy_differs_from_the_source_in_its_one_file(seed: int) -> None:
 def test_documented_defects_cite_an_article_and_expect_no_rule() -> None:
     planted = plant(ROOT, 42)
     try:
+        assert [p.group for p in planted].count("documented") == len(DOCUMENTED)
         for item in planted:
             if item.group == "documented":
                 assert item.source.startswith(ARTICLES), item.name

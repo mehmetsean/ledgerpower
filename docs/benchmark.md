@@ -9,7 +9,7 @@ This measures rule coverage. It does not measure what a Power Platform import wo
 Two groups:
 
 - Chosen by us to match a rule: 22 defects that we wrote to hit a rule of the validators. A high count here is expected by construction. It shows that each of these rules fires on the real files, and what a plain pack lets through.
-- From a documented import error: 4 changes that follow the cause described on a Microsoft troubleshooting page (linked in the table, read 2026-11-25). We chose which pages to use and wrote the change ourselves. Whether the service reports that error for the changed file was never run. The rules were not written for these pages.
+- From a documented import error: 4 changes that follow the cause described on a Microsoft troubleshooting page (linked in the table, read 2026-11-25). We chose which pages to use and wrote the change ourselves. Whether the service reports that error for the changed file was never run. No rule was added or changed for these pages.
 
 Two ways to find a defect:
 

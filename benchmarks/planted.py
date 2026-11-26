@@ -22,9 +22,11 @@ from ledgerpower.pac import PacError, run_command, run_pac
 from ledgerpower.settings import check_settings_file
 from ledgerpower.solutioncheck import (
     Finding,
+    ReadError,
     XmlRefused,
     check_solution,
     parse_xml,
+    read_bytes,
 )
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -177,9 +179,19 @@ def results_block(rows: Sequence[Row]) -> str:
     return "\n".join(lines) + "\n"
 
 
+def read_text(root: Path, name: str) -> str:
+    try:
+        return read_bytes(root / name).decode("utf-8")
+    except (ReadError, UnicodeDecodeError):
+        raise BenchError(f"cannot read {name}") from None
+
+
 def machine_line() -> str:
-    tools = json.loads((ROOT / ".config" / "dotnet-tools.json").read_text("utf-8"))
-    pac = tools["tools"]["microsoft.powerapps.cli.tool"]["version"]
+    text = read_text(ROOT, ".config/dotnet-tools.json")
+    try:
+        pac = json.loads(text)["tools"]["microsoft.powerapps.cli.tool"]["version"]
+    except (ValueError, LookupError, TypeError, RecursionError):
+        raise BenchError("cannot read the pinned CLI version") from None
     dotnet = run_command(["dotnet", "--version"], ROOT).strip()
     system = f"{platform.system()} {platform.release()} {platform.machine()}"
     if platform.system() == "Darwin":
@@ -200,13 +212,6 @@ def block(text: str, name: str) -> tuple[str, str, str]:
         raise BenchError(f"{DOC}: the {name} markers are out of order")
     inside, tail = rest.split(end)
     return head + start, inside, end + tail
-
-
-def read_text(root: Path, name: str) -> str:
-    try:
-        return (root / name).read_bytes().decode("utf-8")
-    except (OSError, UnicodeDecodeError):
-        raise BenchError(f"cannot read {name}") from None
 
 
 def compare(root: Path, rows: Sequence[Row]) -> list[str]:

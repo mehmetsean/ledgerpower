@@ -17,7 +17,7 @@ from ledgerpower.settings import (
     check_settings_file,
     main,
 )
-from ledgerpower.solutioncheck import Finding
+from ledgerpower.solutioncheck import MAX_BYTES, Finding
 from tests.solution_support import ROOT, SOURCE, copy_solution, edit
 
 COMMITTED = ROOT / "solution" / "deployment-settings.json"
@@ -245,6 +245,7 @@ def test_rule_names_match_the_cases_and_the_spec() -> None:
     line = re.search(r"The settings rule names are (.*?)\. ", spec)
     assert line is not None
     assert set(re.findall(r"`([a-z-]+)`", line.group(1))) == used
+    assert f"(once, no link, up to {MAX_BYTES} bytes, UTF-8 JSON" in spec
 
 
 def test_findings_do_not_print_the_filled_in_texts() -> None:
@@ -299,7 +300,7 @@ def test_a_broken_solution_file_is_a_finding_and_a_build_error(
 ) -> None:
     root = copy_solution(tmp_path / "src")
     (root / name).write_bytes(data)
-    with pytest.raises(SettingsError, match=f"^{re.escape(message[:80])}"):
+    with pytest.raises(SettingsError, match=f"^{re.escape(message)}$"):
         build_settings(root)
     assert check_settings(good(), root) == [
         Finding("solution", "settings-solution", message)

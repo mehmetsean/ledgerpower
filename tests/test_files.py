@@ -41,6 +41,16 @@ def test_a_missing_file_is_not_created(tmp_path: Path) -> None:
     assert os.listdir(tmp_path) == []
 
 
+def test_refuses_a_file_in_a_linked_folder(tmp_path: Path) -> None:
+    (tmp_path / "real").mkdir()
+    (tmp_path / "real" / "a").write_bytes(b"keep")
+    (tmp_path / "link").symlink_to(tmp_path / "real")
+    message = "the folder of a is a link"
+    with pytest.raises(WriteError, match=f"^{re.escape(message)}$"):
+        replace_file(tmp_path / "link" / "a", b"new")
+    assert (tmp_path / "real" / "a").read_bytes() == b"keep"
+
+
 @pytest.mark.parametrize("error", [OSError("full"), KeyboardInterrupt()])
 def test_a_failed_move_leaves_the_old_file_and_no_temp(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, error: BaseException
@@ -53,7 +63,8 @@ def test_a_failed_move_leaves_the_old_file_and_no_temp(
 
     monkeypatch.setattr(os, "replace", fail)
     expected = WriteError if isinstance(error, OSError) else KeyboardInterrupt
-    with pytest.raises(expected):
+    message = "cannot write a.txt" if isinstance(error, OSError) else ""
+    with pytest.raises(expected, match=f"^{re.escape(message)}$"):
         replace_file(path, b"new")
     assert path.read_bytes() == b"old"
     assert os.listdir(tmp_path) == ["a.txt"]

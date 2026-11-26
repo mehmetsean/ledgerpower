@@ -119,6 +119,11 @@ def test_a_bad_version_is_refused(tmp_path: Path, content: str) -> None:
         read_version(root)
 
 
+def test_the_spec_names_the_range_of_a_number() -> None:
+    spec = text(ROOT, "docs/spec.md")
+    assert "three numbers, each 0 to 9999 with no leading zero" in spec
+
+
 @pytest.mark.parametrize("content", ["9999.0.1\n", "0.0.0"])
 def test_the_edges_of_a_version_are_accepted(tmp_path: Path, content: str) -> None:
     (tmp_path / "VERSION").write_text(content, encoding="utf-8")
@@ -175,7 +180,7 @@ def test_a_failed_write_puts_the_first_files_back(
 
     monkeypatch.setattr("tools.stamp_version.replace_file", fail_on_third)
     if isinstance(error, KeyboardInterrupt):
-        with pytest.raises(KeyboardInterrupt):
+        with pytest.raises(KeyboardInterrupt, match="^$"):
             main(["--write"], root)
     else:
         assert main(["--write"], root) == 1
