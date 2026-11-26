@@ -43,6 +43,11 @@ describe("shared case file", () => {
         }
     });
 
+    it("uses the labels of the case file", () => {
+        const labels = buildBuckets([], "2026-03-31").map((b) => [b.key, b.label]);
+        expect(Object.fromEntries(labels)).toEqual(cases.labels);
+    });
+
     it("has a case on each side of every edge", () => {
         const days = cases.cases.map((c) => c.daysPastDue);
         for (const edge of [0, 1, 30, 31, 60, 61, 90, 91]) {

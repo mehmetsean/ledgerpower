@@ -1,6 +1,6 @@
 # ledgerpower spec (v0.1)
 
-Status: v0.1 is in progress. Built: the repository scaffold, the approval cloud flow file with two environment variable definitions and two connection references, a check of the flow against a workflow definition schema, the flow file checker, a function in the checker (`to_mermaid`) that writes the flow as Mermaid diagram text, a model that simulates the part of the flow language the flow uses, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, docs/local-limits.md, the `AgingBuckets` code component, the Dataverse tables, relationships and roles with the script that writes them, a minimal model-driven app with an invoice view that binds the component, the solution file checker, the packed zip check, the seeded approvals tool, a Python version of the age buckets, the read-only API with a loopback server, the Swagger 2.0 file and connector properties file, the connector file checker, and a first demo page that uses a Python port of the bucket logic, not the mounted component bundle. No connector was created and no flow ran in any environment. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
+Status: v0.1 is in progress. Built: the repository scaffold, the approval cloud flow file with two environment variable definitions and two connection references, a check of the flow against a workflow definition schema, the flow file checker, a function in the checker (`to_mermaid`) that writes the flow as Mermaid diagram text, a model that simulates the part of the flow language the flow uses, the pinned Power Platform CLI as a local .NET tool, `pac solution init`, the pack and unpack round trip test, docs/local-limits.md, the `AgingBuckets` code component, the Dataverse tables, relationships and roles with the script that writes them, a minimal model-driven app with an invoice view that binds the component, the solution file checker, the packed zip check, the seeded approvals tool, a Python version of the age buckets, the read-only API with a loopback server, the Swagger 2.0 file and connector properties file, the connector file checker, four Power Fx formula files with a .NET test project that runs them on the open-source interpreter, a case file for ages and bucket labels shared by the tests of the formulas, the component code and the Python code, and a first demo page that uses a Python port of the bucket logic, not the mounted component bundle. No connector was created and no flow ran in any environment. Every other part named here is planned and not built, and a sentence in the present tense about such a part describes the plan. Facts about third-party tools were read on 2026-11-25 and are dated where they appear.
 
 ## Problem
 
@@ -10,7 +10,7 @@ ledgerpower is planned to be a small Power Platform solution for accounts payabl
 
 Three labels are used everywhere in this repo:
 
-- "Ran locally": the code ran on this machine. The README is planned to say on what (Node, a browser, the open-source Power Fx interpreter, a local web server). Today the .NET CLI, the component tests (Node, jsdom), the Python checkers and tools, the flow model, and the API on a loopback socket ran.
+- "Ran locally": the code ran on this machine. The README is planned to say on what (Node, a browser, the open-source Power Fx interpreter, a local web server). Today the .NET CLI, the component tests (Node, jsdom), the Python checkers and tools, the flow model, the API on a loopback socket, and the Power Fx formulas on the open-source interpreter ran.
 - "Checked as text": a parser or a rule checker read the file. Nothing executed it.
 - "Written, not run yet": no local tool can run it.
 
@@ -33,13 +33,13 @@ Vendor invoices at or above a threshold need a second person to approve them bef
 3. Dataverse tables as solution files: `tzk_vendor`, `tzk_invoice`, `tzk_approval`, one to many relationships, one choice column for status, three security roles (clerk, approver, reader), and a minimal model-driven app with one view that binds the component (plain XML under AppModules, AppModuleSiteMaps and Entities).
 4. A custom connector: a Swagger 2.0 definition and a properties file for a small read-only API over the synthetic data. Built: the two files in `connector/` and the API in `src/ledgerpower/api/` with tests. No connector was created from them.
 5. A Power Automate cloud flow definition: when an invoice row is created at or above the threshold, start an approval, write the decision to `tzk_approval`, update the invoice status, and take a failure path when a step fails. Built: the flow file in `solution/src/Workflows/`, which was never imported or run (ADR 4).
-6. Power Fx formulas kept as text with test cases, run by the open-source interpreter.
+6. Power Fx formulas kept as text with test cases, run by the open-source interpreter. Built: the four files in `formulas/` and the test project in `powerfx/` (ADR 5). They never ran in an app.
 7. Release files: environment variable definitions, connection references, a deployment settings file, version stamping, and CI that packs the solution and keeps the zip as a build artifact. Built: the two variable definitions and two connection references that the flow needs, and the packing step in CI. The rest is planned.
 8. A proof script and a click list that the repo owner can run once on an environment the owner controls, and a README that keeps the three labels apart.
 
 ## v0.2 (planned, not built)
 
-A canvas or model-driven app that hosts the component, a plug-in, a webhook trigger on the connector, pipelines between environments.
+A canvas or model-driven app that hosts the component, a canvas app screen that hosts the formulas (table below), a plug-in, a webhook trigger on the connector, pipelines between environments.
 
 ## Non-goals
 
@@ -90,8 +90,8 @@ Choices (the design is planned and not built unless marked built):
 - Component tests and demo. The harness cannot be scripted and forgets its CSV, so it is a manual check only. Built: unit tests with vitest and jsdom on `aging.ts`, `view.ts` and the lifecycle (with a small typed fake of the context that covers only what the component reads). Planned: a static demo page that mounts the same built class with that fake and synthbiz rows.
 - Connector definition. (a) Generate OpenAPI 3 from the API code and convert it. (b) Built: the Swagger 2.0 file is written by hand, the API is a hand-written ASGI app on the Python standard library, and contract tests validate its responses against the schema in the file with a small validator in `tests/contract.py` (ADR 3).
 - Flow checks. No local runtime for cloud flows is used here. Built: a JSON Schema check of the definition, a static checker, and a small simulator of the subset the flow uses (trigger condition, `runAfter`, Compose and eleven expression functions: `if`, `equals`, `greaterOrEquals`, `or`, `toLower`, `coalesce`, `concat`, `parameters`, `actions`, `outputs` and `triggerOutputs`). The flow has no condition action, so the simulator has none. The simulator is our reading of the workflow rules and is labeled as a model in the test names of `tests/test_flowsim.py` and in the README (ADR 4).
-- Power Fx. (a) Reimplement the formulas in another language and call that a test. (b) Planned choice: run the real formulas on the open-source interpreter from a small .NET test project. The interpreter is not the canvas or Dataverse runtime, so data functions, navigation and delegation are out of scope and listed.
-- Toolchains. Three are planned on purpose: Node (component), Python (API, checkers, synthbiz), .NET (the CLI and Power Fx). Each is behind one Makefile target. The cost is a longer setup, which `make setup` covers. A docs/setup.md is planned.
+- Power Fx. (a) Reimplement the formulas in another language and call that a test. (b) Built: the formula text runs on the open-source interpreter from a small .NET test project (ADR 5). The interpreter is not the canvas or Dataverse runtime, so data functions, navigation and delegation are out of scope.
+- Toolchains. Three are used on purpose: Node (component), Python (API, checkers, synthbiz), .NET (the CLI and Power Fx). Each is run through Makefile targets. The cost is a longer setup, which `make setup` covers. A docs/setup.md is planned.
 - CLI version. Pinned as a local .NET tool in `.config/dotnet-tools.json` and restored with `dotnet tool restore`, so CI and laptops use the same version.
 
 ## What is checked locally, against what, and what never ran on the service
@@ -111,14 +111,14 @@ Choices (the design is planned and not built unless marked built):
 | Connector created in an environment, connection, a real call | Never run | Proof step; needs a reachable host (see Honest limits) |
 | Flow definition | Checked as text; simulated locally as a model | `make flow` (schema and own rules) and the simulator cases in `tests/test_flowsim.py` |
 | Flow run, approval email or Teams card, retries, throttling | Never run | Proof step |
-| Planned: Power Fx formulas | Ran locally on the open-source interpreter | Case tables shared with the TypeScript and Python code |
+| Power Fx formulas | Ran locally on the open-source interpreter | `make fx`: the cases in each formula file. The tests of days past due and bucket label also read the case file that the TypeScript and Python tests read |
 | Formulas inside an app or a Dataverse formula column | Never run | Not in v0.1 |
 | Environment variable definitions and connection references | Checked as text. Packed by the CLI | `make flow` ties the flow to them and `make pack` checks that the zip holds them |
 | Planned: Deployment settings file | Checked as text; `create-settings` ran locally (docs/local-limits.md) | Cross-reference checker |
 
 docs/local-limits.md holds this table plus the result for every CLI command tried.
 
-## Modules and typed public APIs (built: the TypeScript part, `api/`, `solutioncheck.py`, `connectorcheck.py`, `flowcheck.py`, `flowschema.py`, `flowsim.py`, `zipcheck.py`, `aging.py`, `money.py` and `synthmap.py`; the rest is planned)
+## Modules and typed public APIs (built: the TypeScript part, `api/`, `solutioncheck.py`, `connectorcheck.py`, `flowcheck.py`, `flowschema.py`, `flowsim.py`, `zipcheck.py`, `aging.py`, `money.py`, `synthmap.py` and the .NET test project; the rest is planned)
 
 TypeScript (`component/AgingBuckets/`, `strict` on, no `any`):
 
@@ -145,7 +145,20 @@ Python (`src/ledgerpower/`, `mypy --strict`):
 - `mutate.py`: `def plant(root: Path, seed: int) -> list[Planted]` (copies the solution to a temp folder and plants one labeled defect per copy).
 - `proof/` (kept apart, never imported by tests except in dry run): `run.py` with `def main(argv: Sequence[str]) -> int`.
 
-.NET (`powerfx/LedgerPower.Fx.Tests/`, nullable on): one xunit project that loads `formulas/*.fx.yaml` (name, formula, inputs, expected) and evaluates each case.
+.NET (built, `powerfx/LedgerPower.Fx.Tests/`, nullable on): one xunit project that loads `formulas/*.fx.yaml` (`name`, `result`, `inputs`, `formula` and `cases`, each case with `name`, `inputs` and `expected`) and evaluates each case with `Microsoft.PowerFx.Interpreter` 1.8.1. Its target framework is `net11.0`.
+
+## Power Fx formulas (built; the hosts are planned for v0.2, not built)
+
+The as-of date is an input of `DaysPastDue`; no formula reads the clock. No formula is in an app or a table today.
+
+| Formula | Inputs | Result | Planned v0.2 host |
+| --- | --- | --- | --- |
+| `BucketLabel` | `daysPastDue` number | text | A canvas app: a label beside each open invoice |
+| `DaysPastDue` | `dueDate` date, `asOf` date | number | A canvas app: a value beside each open invoice, with the as-of date from a date picker |
+| `NeedsApproval` | `amountCents` number, `thresholdCents` number | boolean | A canvas app: a warning on the invoice form, with the threshold from the environment variable |
+| `SamePersonCheck` | `enteredBy` text, `approver` text | boolean | A canvas app: hides the approve button when true. A screen rule, not a control |
+
+`DaysPastDue` and `BucketLabel` return blank for a blank input. `NeedsApproval` returns true when the amount or the threshold is blank. `SamePersonCheck` returns true when either address is blank or the two match without regard to letter case; spaces are not trimmed. The host of the tests sets the time zone to UTC and the culture to invariant; ADR 5 says what changed without that. How an app treats these cases is not checked.
 
 ## Local validator rules (the table, role, connector and flow rules are built; the settings rules are planned)
 
@@ -181,16 +194,16 @@ Built: the cycle and reachable rules are one topological sort and one pass, O(ac
 
 Planned: the mutation run is O(m times the validator) for m planted copies.
 
-## Tests (built: the round trip, component, checker, zip, tools, demo, API, contract, connector checker, flow schema, flow checker and flow model tests; the rest is planned)
+## Tests (built: the round trip, component, checker, zip, tools, demo, API, contract, connector checker, flow schema, flow checker, flow model and Power Fx tests; the rest is planned)
 
-At most 2 parallel workers: `vitest --maxWorkers 2` and `pytest -n 2` are built; `dotnet test -m:2` is planned. Coverage target 90 percent of lines for the TypeScript and Python code.
+At most 2 parallel workers: `vitest --maxWorkers 2`, `pytest -n 2` and `dotnet test -m:2` with `maxParallelThreads` 2. Coverage target 90 percent of lines for the TypeScript and Python code.
 
 - Component: bucket edges (0, 1, 30, 31, 60, 61, 90, 91 days, a due date in the future, a leap day); an empty dataset shows an empty state; totals equal an independent sum; lifecycle (`init`, `updateView` twice, `destroy` only clears the container, because the component adds no listeners); a dataset still loading renders nothing broken. axe run on the rendered markup in jsdom. An axe run on the demo page at desktop and phone widths is planned for the demo.
 - Property tests (fast-check): the sum of bucket totals equals the sum of inputs; every invoice lands in exactly one bucket; the result does not depend on row order; moving `asOf` one day later never moves an invoice to a younger bucket.
 - API (built): each route against real synthbiz output with row counts above zero; a missing or wrong key gives 401; an unknown id gives 404 and a badly formed one 400; paging covers every row once. Contract: responses for every operation and documented status are validated against the Swagger file. Property tests (hypothesis): any filter combination equals a plain filter over the CSV rows, `/aging` totals equal the sum of open invoices on that day, and random requests give no 500.
 - Validators: the shipped files give zero findings; one negative fixture per rule; the checkers never raise on random or cut-off XML and JSON (hypothesis), they return a finding. Built for the solution checker (`tests/test_solutioncheck.py`), which also has a differential test of the role rules against a plain count and a never-raises test with random file modes. Built for the connector checker (`tests/test_connectorcheck.py`), with a differential test of the operation and summary rules against a plain count. Built for the flow checker (`tests/test_flowcheck.py`, `tests/test_flowcheck_random.py`), with a differential test of the reachable rule against a plain search of all step results, a test that the checker and the model accept the same expression text, and a never-raises test with random file modes. Planned for the settings checker.
 - Flow simulator (built, labeled as a model, `tests/test_flowsim.py`): below the threshold no approval starts; at and above it one starts when the first status write succeeds. When no Dataverse step fails and the invoice stores an entering user, Approve from another address ends Approved, Reject from another address ends Rejected, a timeout ends Open with a TimedOut row, and each writes one `tzk_approval` row; an answer from the address stored as the entering user is refused (Missing, Open). After a failed or timed out Dataverse step of the main line, the invoice ends Open if the status reset succeeds, and keeps the status it had before the reset if the reset fails too. One row is written if the step that writes the failure row succeeds, and none if that step fails.
-- Power Fx: every case in `formulas/*.fx.yaml` passes on the interpreter. The same case file drives `aging.ts` and the API aging code, so three implementations must agree.
+- Power Fx (built, `make fx`): every case in `formulas/*.fx.yaml` passes on the interpreter. `tests/aging-cases.json` drives the tests of `DaysPastDue` and `BucketLabel`, of `aging.ts` and of the API aging code, so the three implementations must agree on each of its cases. A sweep checks `DaysPastDue` for every offset from -400 to 400 days around three dates. The loader tests have negative cases for its rules (names, types, keys, values, formula text, YAML, file and folder kinds) and a seeded random text test.
 - Flow schema (built, `tests/test_flow_schema.py`): the vendored file has the pinned SHA256, the shipped flow passes with network calls blocked, and broken copies fail.
 - Round trip: pack then unpack equals the source after normalization. The test is built. It is skipped with a message on a laptop where dotnet is missing, and it fails when the environment variable CI is `true`. `make test` sets CI to `true`.
 - Regression: golden bucket totals for seed 42, with hand-derived totals for a five invoice fixture beside them.
@@ -211,11 +224,11 @@ A first page is built: `make demo` writes `demo/index.html`, open invoices by ag
 
 ## CI
 
-One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `solution` (writes the table and role files in check mode and runs the checker), `connector` (checks the two connector files), `flow` (checks the flow file), `node-lint`, `node-types`, `node-test`, `node-build` and `pack` (`dotnet build` of the solution project with the component, then a check of the zip), plus `node-version` as a first step. Planned: dotnet format in `lint`, the settings validator, uploading the zip as an artifact, and `readme`. No job holds a Power Platform credential.
+One workflow with a test job and an aggregator job. Steps call Makefile targets only. Built today: `make setup`, `lint` (ruff), `types` (mypy strict), `dashes`, `test`, `solution` (writes the table and role files in check mode and runs the checker), `connector` (checks the two connector files), `flow` (checks the flow file), `fx` (locked restore, `dotnet format` check and `dotnet test` of the formula tests), `node-lint`, `node-types`, `node-test`, `node-build` and `pack` (`dotnet build` of the solution project with the component, then a check of the zip), plus `node-version` as a first step. Planned: the settings validator, uploading the zip as an artifact, and `readme`. No job holds a Power Platform credential.
 
 ## ADR list (docs/adr/)
 
-ADRs 0001, 0003, 0004, 0007 and 0009 are written. The others are planned.
+ADRs 0001, 0003, 0004, 0005, 0007 and 0009 are written. The others are planned.
 
 0001 Solution layout: XML project from the CLI, YAML spike result. 0002 Plain DOM dataset component, not React. 0003 Hand-written Swagger 2.0 with contract tests. 0004 Flow checker and simulator as a labeled model. 0005 Power Fx on the open-source interpreter; Test Engine not used. 0006 Three toolchains behind one Makefile. 0007 CLI pinned as a local .NET tool. 0008 No canvas app in v0.1, one minimal model-driven app. 0009 Dataverse tables, roles and the cents column. 0010 Proof on a trial environment, torn down after.
 
@@ -249,7 +262,7 @@ docs/proof.md is planned to hold the same steps as clicks for a reader without t
 - The table, role, app and view files are written by a script or by hand from the documented formats and from the layout that `pac solution unpack` wrote on a round trip, not exported from an environment. Field names the service adds on export may be missing. The shape of the flow file and the connection reference and variable XML was not checked against any page, tool or environment (ADR 4).
 - The element that binds the component to the invoice view was written from our reading of the format. No local tool reads it, so an import may refuse it or ignore it.
 - The flow simulator and the validators are our reading of the formats. If the service differs, the tests still pass.
-- The open-source Power Fx interpreter is not the runtime of an app. Only pure formulas are planned to be tested.
+- The open-source Power Fx interpreter is not the runtime of an app. Only pure formulas are tested, with the time zone and culture set by the test project (ADR 5).
 - The component is tested in jsdom. It was not tested inside an app host, and a test in a plain browser page is planned. Real dataset paging, sorting, column metadata and theming are untested.
 - The connector is not created in any environment and is not tested there. Its policy, throttling and connection sharing are not tested. No tool checked the Swagger file against the Swagger 2.0 specification.
 - The API runs on one machine: one shared key, no TLS, no rate limit, data loaded once at start.

@@ -2,6 +2,7 @@ import json
 import re
 from datetime import date
 from pathlib import Path
+from typing import cast
 
 from hypothesis import given
 from hypothesis import strategies as st
@@ -13,6 +14,8 @@ from ledgerpower.aging import (
     build_buckets,
     days_past_due,
 )
+from ledgerpower.api.app import aging_report
+from ledgerpower.api.data import Invoice, Store
 
 HERE = Path(__file__).parent
 CASES = json.loads((HERE / "aging-cases.json").read_text("utf-8"))
@@ -46,6 +49,25 @@ def test_labels_match_the_component() -> None:
     found = dict(re.findall(r'(\w+): "([^"]+)"', block))
     assert found == LABELS
     assert len(found) == 5
+
+
+def test_labels_match_the_case_file() -> None:
+    assert LABELS == CASES["labels"]
+
+
+def test_the_api_matches_the_case_file() -> None:
+    for case in CASES["cases"]:
+        due = date.fromisoformat(case["dueDate"])
+        item = Invoice("I1", "V1", "N1", date.min, due, 700, None)
+        store = Store((item,), {}, {})
+        report = aging_report(store, {"as_of": case["asOf"]})
+        buckets = cast(list[dict[str, object]], report["buckets"])
+        got = [(b["key"], b["label"], b["count"], b["total_cents"]) for b in buckets]
+        want = [
+            (key, label, 1, 700) if key == case["bucket"] else (key, label, 0, 0)
+            for key, label in CASES["labels"].items()
+        ]
+        assert got == want, case["name"]
 
 
 def test_five_invoices_by_hand() -> None:

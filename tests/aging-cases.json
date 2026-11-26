@@ -1,5 +1,12 @@
 {
   "note": "Hand-derived. daysPastDue is asOf minus dueDate in whole days. Synthetic dates only.",
+  "labels": {
+    "current": "Not yet due",
+    "d1_30": "1 to 30 days late",
+    "d31_60": "31 to 60 days late",
+    "d61_90": "61 to 90 days late",
+    "d91_plus": "Over 90 days late"
+  },
   "cases": [
     { "name": "same day", "dueDate": "2026-03-31", "asOf": "2026-03-31", "daysPastDue": 0, "bucket": "current" },
     { "name": "due in 15 days", "dueDate": "2026-04-15", "asOf": "2026-03-31", "daysPastDue": -15, "bucket": "current" },

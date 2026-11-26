@@ -875,6 +875,13 @@ def test_model_run_text_total_counts_every_expression_of_one_step() -> None:
     assert run(changed, invoice(), {}).steps[0].status == "Succeeded"
 
 
+def test_model_to_lower_has_no_final_sigma_rule() -> None:
+    capital, small = chr(0x3A3), chr(0x3C3)
+    scope = {"parameters": {"a": "A" + capital, "b": capital + " " + capital}}
+    assert evaluate("@toLower(parameters('a'))", scope) == "a" + small
+    assert evaluate("@toLower(parameters('b'))", scope) == small + " " + small
+
+
 def test_model_to_lower_result_limit() -> None:
     scope = {"parameters": {"a": "A" * MAX_TEXT, "b": "A" * (MAX_TEXT + 1)}}
     assert evaluate("@toLower(parameters('a'))", scope) == "a" * MAX_TEXT

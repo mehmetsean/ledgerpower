@@ -22,6 +22,8 @@ Approvals: synthbiz has no table of approval decisions. `tools/seed_approvals.py
 
 Labels at the pinned commit: the anomaly type `missing_approval` is only written for rows of `journal_lines`, not for `ap_invoices`. Check: `gh api "repos/mehmetsean/synthbiz/contents/src/synthbiz/anomalies.py?ref=5ce1ee1e0b555e52c168f271303bb99308a3eaa7" --jq .content | base64 -d | grep -n 'missing_approval\|b.label("journal_lines"'` prints the type at line 177 and the label call for journal lines at line 192. `tests/test_seed_approvals.py` checks it on generated data. So at this commit no invoice row is marked, and every invoice row with an approver is `Approved`; the `Missing` path is tested on hand-made rows only.
 
+The cases in `formulas/*.fx.yaml` and `tests/aging-cases.json` are hand-written synthetic values. The addresses in them use the domain `example.invalid`.
+
 No real ledger, bank or company data is used or stored.
 
 One third-party data file is stored in the repo: the workflow definition schema `src/ledgerpower/schemas/workflowdefinition-2016-06-01.json` (MIT License, Copyright (c) 2026 Microsoft Corporation, not covered by the license of this repo). Its source commit, SHA256 and check command are in `src/ledgerpower/schemas/README.md`; see also [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

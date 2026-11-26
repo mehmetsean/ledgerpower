@@ -111,12 +111,58 @@ def test_npm_packages_are_exact_and_installed_from_the_lock() -> None:
 
 
 def test_nuget_package_references_are_exact() -> None:
-    projects = sorted(ROOT.glob("**/*.pcfproj")) + sorted(ROOT.glob("**/*.cdsproj"))
-    assert len(projects) >= 2
+    projects = [
+        path
+        for kind in ("pcfproj", "cdsproj", "csproj")
+        for path in sorted(ROOT.glob(f"**/*.{kind}"))
+        if "node_modules" not in path.parts
+    ]
+    assert {p.suffix for p in projects} == {".pcfproj", ".cdsproj", ".csproj"}
     for project in projects:
-        if "node_modules" in project.parts:
-            continue
         text = project.read_text(encoding="utf-8")
         versions = re.findall(r'<PackageReference [^>]*Version="([^"]+)"', text)
         assert versions, project.name
         assert all(re.fullmatch(r"\d+(\.\d+){2,3}", v) for v in versions), project.name
+
+
+def fx_lock() -> dict[str, str]:
+    path = ROOT / "powerfx" / "LedgerPower.Fx.Tests" / "packages.lock.json"
+    frameworks = json.loads(path.read_text("utf-8"))["dependencies"]
+    assert list(frameworks) == ["net11.0"]
+    return {name: entry["resolved"] for name, entry in frameworks["net11.0"].items()}
+
+
+def test_fx_packages_are_locked_and_restored_locked() -> None:
+    project = (
+        ROOT / "powerfx/LedgerPower.Fx.Tests/LedgerPower.Fx.Tests.csproj"
+    ).read_text("utf-8")
+    pins = dict(
+        re.findall(r'<PackageReference Include="([^"]+)" Version="([^"]+)"', project)
+    )
+    lock = fx_lock()
+    assert pins["Microsoft.PowerFx.Interpreter"] == "1.8.1"
+    assert all(lock[name] == version for name, version in pins.items())
+    assert "<Nullable>enable</Nullable>" in project
+    make = (ROOT / "Makefile").read_text("utf-8")
+    assert "dotnet restore $(FX_DIR) --locked-mode" in make
+    assert "dotnet test $(FX_DIR) -m:2 --no-restore" in make
+    runner = ROOT / "powerfx/LedgerPower.Fx.Tests/xunit.runner.json"
+    assert json.loads(runner.read_text("utf-8"))["maxParallelThreads"] == 2
+
+
+def test_every_fx_package_is_mapped_to_nuget_org() -> None:
+    text = (ROOT / "NuGet.config").read_text(encoding="utf-8")
+    patterns = re.findall(r'<package pattern="([^"]+)"', text)
+    assert "*" not in patterns
+    for name in fx_lock():
+        assert any(
+            name == p or (p.endswith("*") and name.startswith(p[:-1])) for p in patterns
+        ), name
+
+
+def test_notices_name_every_fx_package_and_version() -> None:
+    notices = (ROOT / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+    listed = dict(re.findall(r"(?m)^- ([A-Za-z0-9.-]+) ([0-9.]+): ", notices))
+    lock = fx_lock()
+    assert len(lock) > 5
+    assert {name: listed.get(name) for name in lock} == lock

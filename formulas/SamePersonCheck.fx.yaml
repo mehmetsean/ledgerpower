@@ -1,0 +1,27 @@
+name: SamePersonCheck
+result: boolean
+inputs:
+  enteredBy: text
+  approver: text
+formula: >-
+  Or(IsBlank(enteredBy), IsBlank(approver),
+  Lower(enteredBy) = Lower(approver))
+cases:
+  - name: two people
+    inputs: {enteredBy: "user-ap-clerk-1@example.invalid", approver: "user-ap-approver-1@example.invalid"}
+    expected: false
+  - name: same address
+    inputs: {enteredBy: "user-ap-clerk-1@example.invalid", approver: "user-ap-clerk-1@example.invalid"}
+    expected: true
+  - name: same address in other letter case
+    inputs: {enteredBy: "user-ap-clerk-1@example.invalid", approver: "USER-AP-CLERK-1@EXAMPLE.INVALID"}
+    expected: true
+  - name: surrounding space is not trimmed
+    inputs: {enteredBy: "user-ap-clerk-1@example.invalid", approver: " user-ap-clerk-1@example.invalid"}
+    expected: false
+  - name: no entering user
+    inputs: {enteredBy: null, approver: "user-ap-approver-1@example.invalid"}
+    expected: true
+  - name: empty approver
+    inputs: {enteredBy: "user-ap-clerk-1@example.invalid", approver: ""}
+    expected: true

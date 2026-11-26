@@ -30,3 +30,5 @@
 - Docs: the limits of the approval example as a control, and one disclaimer text in every place.
 - Docs: a request line with only whitespace is closed with no answer, 100 or more header lines get 431, the connector checker refuses `NaN` and `Infinity` literals only, and a connector property that is a `$ref` can never pass.
 - The contract tests pin the base path, operations, parameters, status codes and response schemas of the Swagger file to the app, and the test validator refuses schema keys it cannot check. The round trip reads XML with the same UTF-8 only reader as the solution checker.
+- Four Power Fx formulas in `formulas/`, a .NET test project that runs them on `Microsoft.PowerFx.Interpreter` 1.8.1 with locked NuGet packages (`make fx`, in `make check` and the CI workflow), bucket labels in the shared case file, which the tests of the formulas, of `aging.ts` and of the Python aging code read, and ADR 5.
+- The flow model lowers text one character at a time in `toLower`, so a Greek capital sigma at the end of a word no longer takes the final sigma form.
