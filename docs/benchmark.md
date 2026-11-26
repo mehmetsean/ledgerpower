@@ -4,7 +4,7 @@ This measures rule coverage. It does not measure what a Power Platform import wo
 
 ## What is measured
 
-`ledgerpower.mutate.plant` copies `solution/src`, `solution/deployment-settings.json` and `connector/` (without `.DS_Store` files) to a temp folder once per defect and changes one file in each copy. The seed (42) picks the target where a defect has more than one, for example which role or which column.
+`ledgerpower.mutate.plant` copies `solution/src`, `solution/deployment-settings.json` and `connector/` (without regular files named `.DS_Store`; a folder with that name is copied and a link is refused) to a temp folder once per defect and changes one file in each copy. The seed (42) picks the target where a defect has more than one, for example which role or which column.
 
 Two groups:
 

@@ -153,6 +153,10 @@ def finder_file(path: os.PathLike[str]) -> bool:
     return os.path.isfile(path) and not os.path.islink(path)
 
 
+def finder_names(folder: str, names: list[str]) -> list[str]:
+    return [n for n in names if finder_file(Path(folder) / n)]
+
+
 class Checker:
     def __init__(self, root: Path) -> None:
         self.root = root
