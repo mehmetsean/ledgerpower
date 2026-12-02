@@ -59,7 +59,6 @@ class Approval:
 def build_approvals(
     invoices: list[dict[str, str]], labels: list[dict[str, str]], seed: int
 ) -> list[Approval]:
-    rng = random.Random(seed)
     marked = {
         row["row_id"].strip().casefold()
         for row in labels
@@ -85,6 +84,7 @@ def build_approvals(
             approver = ""
         decided = ""
         if not missing:
+            rng = random.Random(f"{seed}:{invoice_id}")
             try:
                 decided = (
                     invoice_day + timedelta(days=rng.randint(0, MAX_DELAY_DAYS))
