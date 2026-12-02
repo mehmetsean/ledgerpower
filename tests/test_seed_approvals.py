@@ -105,6 +105,45 @@ def test_same_seed_same_rows_and_other_seed_other_dates_only() -> None:
     assert keep == [(r.invoice_id, r.approver, r.decision, r.label) for r in other]
 
 
+@settings(max_examples=60, deadline=None)
+@given(
+    st.integers(min_value=2, max_value=30),
+    st.data(),
+    st.integers(min_value=0, max_value=1000),
+)
+def test_flipping_one_label_keeps_every_other_date(
+    count: int, data: st.DataObject, seed: int
+) -> None:
+    invoices = [invoice(n) for n in range(1, count + 1)]
+    flip = data.draw(st.integers(min_value=1, max_value=count))
+    labels = [label("ap_invoices", f"API-{flip:06d}", "missing_approval")]
+    plain = build_approvals(invoices, [], seed)
+    marked = build_approvals(invoices, labels, seed)
+    assert marked[flip - 1].decided_on == ""
+    assert plain[flip - 1].decided_on != ""
+    for before, after in zip(plain, marked, strict=True):
+        if before.invoice_id != f"API-{flip:06d}":
+            assert after.decided_on == before.decided_on
+
+
+def test_empty_approver_keeps_every_other_date() -> None:
+    invoices = [invoice(n) for n in range(1, 40)]
+    plain = build_approvals(invoices, [], 7)
+    invoices[0] = invoice(1, approved="")
+    changed = build_approvals(invoices, [], 7)
+    assert changed[0].decided_on == ""
+    assert [r.decided_on for r in changed[1:]] == [r.decided_on for r in plain[1:]]
+
+
+def test_date_does_not_depend_on_other_rows_or_order() -> None:
+    invoices = [invoice(n) for n in range(1, 40)]
+    full = {r.invoice_id: r.decided_on for r in build_approvals(invoices, [], 9)}
+    turned = build_approvals(list(reversed(invoices)), [], 9)
+    assert {r.invoice_id: r.decided_on for r in turned} == full
+    alone = build_approvals([invoice(20)], [], 9)[0]
+    assert alone.decided_on == full["API-000020"]
+
+
 def test_delay_reaches_both_ends_of_the_range() -> None:
     rows = build_approvals([invoice(n) for n in range(1, 200)], [], 3)
     delays = {(date.fromisoformat(r.decided_on) - date(2025, 3, 10)).days for r in rows}
@@ -216,9 +255,12 @@ def test_bad_approver_fails_even_when_the_invoice_is_marked_missing() -> None:
 
 
 def test_date_overflow() -> None:
+    plain = build_approvals([invoice(n) for n in range(1, 30)], [], 1)
+    late = [r.invoice_id for r in plain if r.decided_on != "2025-03-10"]
+    assert late
     rows = [invoice(n, day="9999-12-31") for n in range(1, 30)]
     with pytest.raises(
-        SynthError, match=re.escape("invoice API-000001: date is out of range")
+        SynthError, match=re.escape(f"invoice {late[0]}: date is out of range")
     ):
         build_approvals(rows, [], 1)
 

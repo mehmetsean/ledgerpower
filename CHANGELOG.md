@@ -44,3 +44,4 @@
 - Demo: the built component on the page with an as-of date picker, the flow diagram as SVG, a status table, a page with a simulated run, and two screenshots. `make demo-check` compares the committed pages with a fresh run. `make node-build` writes the production bundle.
 - Second benchmark: `buildBuckets` against a filter per bucket, and the bundle size (`make node-bench`).
 - `scripts/reproduce_readme.py` with `make readme`, a shorter README, docs/design.md, docs/setup.md, ADRs 2, 6, 8 and 10 and a bug report template.
+- `tools/seed_approvals.py` draws each decision date from the seed and the invoice id, so a label or a missing approver on one row no longer shifts the dates of later rows.
