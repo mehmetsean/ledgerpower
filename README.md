@@ -8,7 +8,27 @@ Status: nothing has been imported into a Power Platform environment, and no test
 
 <img src="docs/screenshots/simulated-run-phone.png" alt="The same simulated run page on a phone screen, with the input invoice and the result of each step" width="260">
 
-## What it is
+## The problem
+
+A Power Platform solution kept as text can look fine and still be broken: well formed files and a successful pack do not catch a file that breaks a rule, and the pack never reads the connector or the settings file. Without an environment, a reader also cannot tell which parts ever ran. This repo holds one small accounts payable solution and checkers for its files, and labels each part as Ran locally, Checked as text, or Written, not run yet. `make bench` shows it: the baseline finds none of the connector and settings defects in docs/benchmark.md.
+
+## What was measured
+
+- Planted defects: copies of the solution, each with one defect, run through the validators and through a baseline (well formed files plus a successful pack). Command: `make bench`; results in [docs/benchmark.md](docs/benchmark.md).
+- Whether the age-bucket code gives the same totals as a plain filter per bucket, and the size of the production bundle of the component. Commands: `make node-bench` and `make readme`.
+- The open invoices and their total on one day in the synthetic data. Command: `make readme`.
+
+## The result
+
+`make readme` recomputes the numbers in this README and fails on a difference or on an unchecked number with digits (code blocks, code spans, link addresses, ADR labels, the src and width attributes of images, and list numbers are not read).
+
+- Rule coverage, not import coverage: on 22 defects that we planted to match the rules, the validators found 22 and the baseline (well formed files plus a successful pack) found 2; its pack never reads connector/ or the settings file, where 6 of the 22 were planted. On 2 more defects taken from documented solution import errors, the validators found 1 and the baseline found 0. The rule defects were written to hit a rule, so a high count is expected by construction. The documented changes were written by us from the pages, and whether the service reports those errors for them was never run. The pages are linked in docs/benchmark.md.
+- The production bundle of the component is 5418 bytes.
+- `buildBuckets` and a filter per bucket give the same totals on 1000, 10000 and 100000 synthetic rows. Times are recorded in [docs/benchmark.md](docs/benchmark.md) and are not checked again.
+- In the synthetic data (seed 42), 23 invoices are open on 2025-06-30, with a total of 70,353.22 USD. The demo page uses the same open-invoice rule, so `make readme` shows that this README matches the code, not that the rule is right.
+- Not shown: whether Power Platform imports or rejects any of these files. Nothing here has been imported.
+
+## What is in the repo
 
 - A code component, `AgingBuckets` (TypeScript), that groups open invoices into 5 age groups.
 - Dataverse files for 3 tables, 2 relationships and 3 security roles, with a small model-driven app.
@@ -17,9 +37,7 @@ Status: nothing has been imported into a Power Platform environment, and no test
 - 4 Power Fx formulas as text, with test cases.
 - Checkers for these files, a packed solution zip, and a [proof script](docs/proof.md) for a real environment that has never been run against one.
 
-## Who it is for and why
-
-For developers and BI engineers who want a compact layout for a solution in source control, and for trainers who need an example with synthetic data and a list of what was not run. The aim: a reader can see how the parts fit, run a test, and tell what was checked.
+It is meant for developers and BI engineers who want a compact layout for a solution in source control, and for trainers who need an example with synthetic data and a list of what was not run.
 
 ## Quickstart
 
@@ -42,15 +60,6 @@ The first prints every command the proof script would run, with sample values, a
 | Written, not run yet | Never run; no local tool can run it | Import and publish, the component inside an app, role enforcement, the connector in an environment, a flow run and its approval, the proof script against an environment |
 
 [docs/local-limits.md](docs/local-limits.md) has one row per part and the result of each CLI command tried.
-
-## Numbers
-
-- Rule coverage, not import coverage: on 22 defects that we planted to match the rules, the validators found 22 and the baseline (well formed files plus a successful pack) found 2; its pack never reads connector/ or the settings file, where 6 of the 22 were planted. On 2 more defects taken from documented solution import errors, the validators found 1 and the baseline found 0.
-- The production bundle of the component is 5418 bytes.
-- `buildBuckets` and a filter per bucket give the same totals on 1000, 10000 and 100000 synthetic rows. Times are recorded in [docs/benchmark.md](docs/benchmark.md) and are not checked again.
-- In the synthetic data (seed 42), 23 invoices are open on 2025-06-30, with a total of 70,353.22 USD.
-
-`make readme` computes the numbers in this README again and fails on a difference or on a number in digits that it has no check for (code blocks, code spans, link addresses, ADR labels, image sizes and list numbers are not read).
 
 ## How to check
 
