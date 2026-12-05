@@ -10,22 +10,23 @@ Status: nothing has been imported into a Power Platform environment, and no test
 
 ## The problem
 
-A Power Platform solution kept as text can look fine and still be broken: well formed files and a successful pack do not show a file that breaks a rule, and the pack never reads the connector or the settings file. Without an environment, a reader also cannot tell which parts ever ran. This repo holds one small accounts payable solution and checkers for its files, and labels each part as ran locally, checked as text, or written and not run yet.
+A Power Platform solution kept as text can look fine and still be broken: well formed files and a successful pack do not catch a file that breaks a rule, and the pack never reads the connector or the settings file. Without an environment, a reader also cannot tell which parts ever ran. This repo holds one small accounts payable solution and checkers for its files, and labels each part as Ran locally, Checked as text, or Written, not run yet. `make bench` shows it: the baseline finds none of the connector and settings defects in docs/benchmark.md.
 
 ## What was measured
 
 - Planted defects: copies of the solution, each with one defect, run through the validators and through a baseline (well formed files plus a successful pack). Command: `make bench`; results in [docs/benchmark.md](docs/benchmark.md).
-- The totals of the bucket code against a plain filter per bucket, and the size of the production bundle of the component. Commands: `make node-bench` and `make readme`.
+- Whether the age-bucket code gives the same totals as a plain filter per bucket, and the size of the production bundle of the component. Commands: `make node-bench` and `make readme`.
 - The open invoices and their total on one day in the synthetic data. Command: `make readme`.
 
 ## The result
 
-- Rule coverage, not import coverage: on 22 defects that we planted to match the rules, the validators found 22 and the baseline (well formed files plus a successful pack) found 2; its pack never reads connector/ or the settings file, where 6 of the 22 were planted. On 2 more defects taken from documented solution import errors, the validators found 1 and the baseline found 0.
+`make readme` recomputes the numbers in this README and fails on a difference or on an unchecked number with digits (code blocks, code spans, link addresses, ADR labels, the src and width attributes of images, and list numbers are not read).
+
+- Rule coverage, not import coverage: on 22 defects that we planted to match the rules, the validators found 22 and the baseline (well formed files plus a successful pack) found 2; its pack never reads connector/ or the settings file, where 6 of the 22 were planted. On 2 more defects taken from documented solution import errors, the validators found 1 and the baseline found 0. The rule defects were written to hit a rule, so a high count is expected by construction. The documented changes were written by us from the pages, and whether the service reports those errors for them was never run. The pages are linked in docs/benchmark.md.
 - The production bundle of the component is 5418 bytes.
 - `buildBuckets` and a filter per bucket give the same totals on 1000, 10000 and 100000 synthetic rows. Times are recorded in [docs/benchmark.md](docs/benchmark.md) and are not checked again.
-- In the synthetic data (seed 42), 23 invoices are open on 2025-06-30, with a total of 70,353.22 USD.
-
-`make readme` computes the numbers in this README again and fails on a difference or on a number in digits that it has no check for (code blocks, code spans, link addresses, ADR labels, image sizes and list numbers are not read).
+- In the synthetic data (seed 42), 23 invoices are open on 2025-06-30, with a total of 70,353.22 USD. The demo page uses the same open-invoice rule, so `make readme` shows that this README matches the code, not that the rule is right.
+- Not shown: whether Power Platform imports or rejects any of these files. Nothing here has been imported.
 
 ## What is in the repo
 
