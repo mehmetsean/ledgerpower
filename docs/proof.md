@@ -64,6 +64,8 @@ Deleting an unmanaged solution removes only the solution container. The tables, 
 
 ## Evidence
 
+The script exits with 1 when a step failed, when a teardown step failed or was skipped, or when it still holds something to clean up: rows, a flow that may be on, a connector it tried to create, the solution, the temp folder or the sign-in profile. A run without a service principal therefore exits with 1, because it cannot turn the flow off. An error text longer than 400 characters keeps its first 100 and its last 295 characters, joined by " ... ".
+
 The script writes `evidence/<UTC timestamp>/results.json` (steps, status, commands with placeholders, error text, what is left over) and `screenshots.md`. The folder is ignored by git.
 
 Before the files are written, the values of the variables above and the names the CLI prints after "Connected as", "Welcome" and similar words are replaced by placeholders. In error text, step details and the left over list the script also replaces addresses with a scheme, email addresses, ids (8-4-4-4-12 or 32 hex characters), IPv4 and IPv6 addresses, some Microsoft host names without a scheme (such as those ending in `dynamics.com`, `microsoftonline.com` or `windows.net`; the list is in `src/ledgerpower/proof/config.py`), tokens that start with `eyJ` and home folder names. An environment name shorter than 8 characters is replaced only where it stands as a whole word. Web errors are stored as a method and a status number, without the reply text. Other host names without a scheme and a display name that appears in another form are not recognized. **Read the files before you share them, and blur names, ids and addresses in screenshots.**

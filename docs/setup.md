@@ -12,7 +12,7 @@ make setup
 
 It checks the Node version against `engines` in `component/package.json`, makes the virtual environment, restores the Power Platform CLI from NuGet, turns its telemetry off and checks that, and installs the npm packages into the component folder. It needs network access to nuget.org, PyPI, the npm registry and GitHub (for synthbiz). Set `VENV=<folder>` to put the virtual environment somewhere else, and pass the same value to later targets. Check the size of the npm packages with `du -sh component/node_modules`.
 
-`make check` runs every check. `make pack` and `make fx` need network access to NuGet the first time, and the zip build runs npm inside `dotnet build`. `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip.
+`make check` runs every check. `make pack` and `make fx` need network access to NuGet the first time. The zip build runs the component build script with npm inside `dotnet build`, but no `npm install`: the component project sets `PcfEnableAutoNpmInstall` to false, so run `make setup` (it runs `npm ci`) first. `make pack` changes into the solution folder by its real path, so it also works when the repo path goes through a symbolic link (`tests/test_makefile.py`). `make test` sets `CI=true`, so the round trip tests fail instead of skipping when dotnet is missing. Without `CI=true` they skip.
 
 `make demo` rewrites the two pages in `demo/`; `make demo-check` fails when a committed page differs from a fresh run. On a push to `main` of a public repository, the last step of the workflow uploads the packed zip as a build artifact; pull requests and a private repository skip that step, and the step has not run.
 

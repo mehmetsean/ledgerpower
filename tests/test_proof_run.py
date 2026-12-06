@@ -19,6 +19,9 @@ from ledgerpower.proof.run import (
     SAMPLE,
     SCREENSHOTS,
     SEED_COUNT,
+    ERROR_CUT,
+    ERROR_HEAD,
+    GAP,
     THRESHOLD_CENTS,
     has_solution,
     ids_for,
@@ -256,6 +259,15 @@ def test_a_long_error_keeps_its_start_and_its_end() -> None:
     assert found.endswith("x the real cause")
     assert " ... " in found
     assert len(found) == 400
+
+
+def test_the_proof_guide_states_the_error_cut() -> None:
+    guide = (ROOT / "docs" / "proof.md").read_text(encoding="utf-8")
+    tail = ERROR_CUT - ERROR_HEAD - len(GAP)
+    assert (
+        f"An error text longer than {ERROR_CUT} characters keeps its first "
+        f'{ERROR_HEAD} and its last {tail} characters, joined by "{GAP}".'
+    ) in guide
 
 
 @given(st.text(max_size=900))
