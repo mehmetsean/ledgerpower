@@ -80,13 +80,18 @@ def test_node_version_passes_here() -> None:
     assert run(["make", "node-version"], ROOT).returncode == 0
 
 
-def test_pack_builds_from_the_real_path(tmp_path: Path) -> None:
+@pytest.mark.parametrize("os_name", ["Darwin", "Linux"])
+def test_pack_builds_from_the_real_path(tmp_path: Path, os_name: str) -> None:
     link = tmp_path / "link"
     link.symlink_to(ROOT, target_is_directory=True)
-    done = run(["make", "-n", "pack"], link, {**clean_env(), "PWD": str(link)})
+    args = ["make", "-n", "pack", f"LP_OS={os_name}"]
+    done = run(args, link, {**clean_env(), "PWD": str(link)})
     assert done.returncode == 0
-    found = [" ".join(x.split()) for x in done.stdout.splitlines()]
-    assert f'cd "{ROOT.resolve()}/solution" && dotnet build' in found
+    start = f'cd "{ROOT.resolve()}/solution" && '
+    found = [x for x in done.stdout.splitlines() if x.endswith(" dotnet build")]
+    assert len(found) == 1
+    assert found[0].startswith(start)
+    assert str(link) not in found[0]
 
 
 def telemetry(tmp_path: Path, os_name: str) -> Path:

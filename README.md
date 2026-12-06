@@ -79,7 +79,7 @@ The first prints every command the proof script would run, with sample values, a
 
 - Nothing here has been imported, and a zip that packs can still fail on import. Check: `grep -n import Makefile` prints nothing, so no make target imports the zip.
 - No connector was created, and no tool checked the Swagger file against its specification. Check: `grep -rln 'connector create' src tests` lists only the proof script and its tests.
-- The solution files were written by a script or by hand, not exported from an environment. Check: `make solution` writes the table files again with `tools/gen_entities.py` and compares them.
+- The solution files were written by a script or by hand, not exported from an environment. Check: `make solution` runs `tools/gen_entities.py --check` and then `ledgerpower.solutioncheck`.
 - The flow never ran. The flow model and `to_mermaid` are our reading of the format. Check: `.venv/bin/pytest tests/test_flowsim.py --no-cov` runs the flow file on the local model only.
 - The approval is not a real control: the roles let a person change amounts, statuses and approval rows around it. Check: `.venv/bin/pytest tests/test_control_limits.py --no-cov -k role`.
 - The approval request shows no amount and no vendor, and it carries text that a user typed. Check: `.venv/bin/pytest tests/test_control_limits.py --no-cov -k "approval_request or typed_columns"`.
