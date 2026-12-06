@@ -36,6 +36,8 @@ ANSWERS = ("Approved", "Rejected")
 LIVE_DAY = "2025-06-30"
 WAIT_SECONDS = 60
 ERROR_CUT = 400
+ERROR_HEAD = 100
+GAP = " ... "
 TABLES = ("tzk_vendor", "tzk_invoice", "tzk_approval")
 ROLES = ("Ledgerpower Clerk", "Ledgerpower Approver", "Ledgerpower Reader")
 COMPONENT = "tzk_Tzk.AgingBuckets"
@@ -95,6 +97,13 @@ def has_solution(output: str) -> bool:
 def ids_for(output: str, title: str) -> set[str]:
     lines = [x for x in output.splitlines() if title.casefold() in x.casefold()]
     return {found.lower() for line in lines for found in GUID.findall(line)}
+
+
+def shorten(text: str) -> str:
+    if len(text) <= ERROR_CUT:
+        return text
+    tail = ERROR_CUT - ERROR_HEAD - len(GAP)
+    return text[:ERROR_HEAD] + GAP + text[-tail:]
 
 
 def decision_name(value: object) -> str:
@@ -161,7 +170,7 @@ class Proof:
             status = "failed"
             text = f"{type(error).__name__}: {error}"
             self.redact.learn(text)
-            detail = self.redact(text)[:ERROR_CUT]
+            detail = shorten(self.redact(text))
         except BaseException:
             self.records.append(Record(name, "failed", "interrupted", self.commands))
             raise
@@ -747,7 +756,25 @@ class Proof:
                     for line in left:
                         self.say(f"  {line}")
                 self.write_evidence(stamp, left)
-        return int(any(r.status == "failed" for r in self.records))
+        return int(self.failed() or self.unfinished())
+
+    def failed(self) -> bool:
+        for record in self.records:
+            if record.status == "failed":
+                return True
+            if record.name.startswith("teardown") and record.status != "ok":
+                return True
+        return False
+
+    def unfinished(self) -> bool:
+        return bool(
+            self.rows
+            or self.flow_on
+            or self.connector_tried
+            or self.solution_ours
+            or self.folder is not None
+            or self.signed_in
+        )
 
 
 def print_plan(say: Callable[[str], None], root: Path) -> None:

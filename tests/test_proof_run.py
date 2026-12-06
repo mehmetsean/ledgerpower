@@ -23,6 +23,7 @@ from ledgerpower.proof.run import (
     has_solution,
     ids_for,
     main,
+    shorten,
 )
 from ledgerpower.proof.runner import ProofError, Reply
 from tests.proof_support import ENV, HOST, NEW_CONNECTOR, SECRET, SENSITIVE, Fake
@@ -239,6 +240,35 @@ def test_output_is_escaped_before_it_is_printed() -> None:
     assert max(len(line) for line in lines) < 500
 
 
+def test_a_long_error_keeps_its_start_and_its_end() -> None:
+    class Long(Fake):
+        def command(self, argv: Sequence[str]) -> str:
+            if "who" in argv:
+                raise ProofError("first part " + "x" * 5000 + " the real cause")
+            return super().command(argv)
+
+    fake = Long()
+    assert full_run(fake)[0] == 1
+    steps = result(fake)["steps"]
+    assert isinstance(steps, list)
+    found = {s["name"]: s["detail"] for s in steps}["check the environment"]
+    assert found.startswith("ProofError: first part x")
+    assert found.endswith("x the real cause")
+    assert " ... " in found
+    assert len(found) == 400
+
+
+@given(st.text(max_size=900))
+def test_shorten_keeps_short_text_and_cuts_long_text(text: str) -> None:
+    found = shorten(text)
+    if len(text) <= 400:
+        assert found == text
+    else:
+        assert len(found) == 400
+        assert found.startswith(text[:100])
+        assert found.endswith(text[-295:])
+
+
 @pytest.mark.parametrize("error", [BrokenPipeError(), ValueError("closed")])
 def test_a_dead_output_does_not_stop_the_teardown(error: Exception) -> None:
     def dead(text: str) -> None:
@@ -396,9 +426,11 @@ def test_interactive_sign_in_makes_no_web_call() -> None:
     fake = Fake()
     env = {**ENV, "LEDGERPOWER_APP_ID": "", "LEDGERPOWER_CLIENT_SECRET": ""}
     env["LEDGERPOWER_API_HOST"] = ""
-    full_run(fake, env)
+    code, _ = full_run(fake, env)
+    assert code == 1
     assert not any(e.startswith(("GET ", "POST ", "PATCH ")) for e in fake.events)
     found = statuses(fake)
+    assert found["teardown: turn the flow off"] == "skipped"
     for name in ("web token", "turn the flow off", "load seed rows", "connector"):
         assert found[name] == "skipped", name
     assert found["live API call"] == "skipped"
