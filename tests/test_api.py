@@ -504,7 +504,7 @@ def test_files_are_read_once_at_start(tmp_path: Path) -> None:
     assert [call(app, path).body for path in paths] == before
 
 
-def test_the_readme_placeholder_key_is_refused(tmp_path: Path) -> None:
+def test_the_setup_placeholder_key_is_refused(tmp_path: Path) -> None:
     message = (
         "LEDGERPOWER_API_KEY is the placeholder from docs/setup.md, set your own key"
     )
