@@ -12,6 +12,13 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 
 NODE_DIR := component
 FX_DIR := powerfx/LedgerPower.Fx.Tests
+OS_NAME ?= $(shell uname -s)
+PCF_OFF := {"settingVersion":"1.0","uniqueId":"00000000-0000-0000-0000-000000000000","telemetryEnabled":false}
+ifeq ($(OS_NAME),Linux)
+PCF_SETTINGS := $(HOME)/.config/Microsoft/PowerAppsCli
+else
+PCF_SETTINGS := $(NODE_DIR)/~/Library/Microsoft/PowerAppsCli
+endif
 
 .PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write readme demo demo-check node-bench node-bench-write node-lint node-types node-test node-build check
 
@@ -27,8 +34,8 @@ node-version:
 	node -e 'const need=require("$(abspath $(NODE_DIR))/package.json").engines.node.replace(">=","").split(".").map(Number);const have=process.versions.node.split(".").map(Number);const ok=have[0]>need[0]||(have[0]===need[0]&&have[1]>=need[1]);if(!ok){console.error("Node "+need.join(".")+" or later is needed, found "+process.version);process.exit(1)}'
 
 node-telemetry:
-	mkdir -p "$(NODE_DIR)/~/Library/Microsoft/PowerAppsCli"
-	printf '%s\n' '{"settingVersion":"1.0","uniqueId":"00000000-0000-0000-0000-000000000000","telemetryEnabled":false}' > "$(NODE_DIR)/~/Library/Microsoft/PowerAppsCli/usersettings.json"
+	mkdir -p "$(PCF_SETTINGS)"
+	printf '%s\n' '$(PCF_OFF)' > "$(PCF_SETTINGS)/usersettings.json"
 
 node-setup:
 	cd $(NODE_DIR) && npm ci --ignore-scripts --no-audit --no-fund
@@ -92,7 +99,7 @@ bench-write:
 	$(VENV)/bin/python -m benchmarks.planted --write
 
 pack:
-	cd solution && dotnet build
+	cd "$(CURDIR)/solution" && dotnet build
 	$(VENV)/bin/python -m ledgerpower.zipcheck solution/bin/Debug/ledgerpower.zip solution/src component/AgingBuckets/ControlManifest.Input.xml VERSION
 
 node-lint:

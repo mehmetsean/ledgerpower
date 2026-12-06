@@ -11,6 +11,7 @@
     <Name>component</Name>
     <ProjectGuid>bd6c540e-c245-4a73-a898-c3e9b256a9d5</ProjectGuid>
     <OutputPath>$(MSBuildThisFileDirectory)out\controls</OutputPath>
+    <PcfEnableAutoNpmInstall>false</PcfEnableAutoNpmInstall>
   </PropertyGroup>
 
   <PropertyGroup>

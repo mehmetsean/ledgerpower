@@ -1,6 +1,11 @@
+import json
+import os
 import shutil
 import subprocess
+import xml.etree.ElementTree as ET
 from pathlib import Path
+
+import pytest
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -58,3 +63,53 @@ def test_node_version_fails_when_node_is_too_old(tmp_path: Path) -> None:
 
 def test_node_version_passes_here() -> None:
     assert run(["make", "node-version"], ROOT).returncode == 0
+
+
+def test_pack_builds_from_the_real_path(tmp_path: Path) -> None:
+    link = tmp_path / "link"
+    link.symlink_to(ROOT, target_is_directory=True)
+    done = subprocess.run(
+        ["make", "-n", "pack"],
+        cwd=link,
+        env={**os.environ, "PWD": str(link)},
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
+    )
+    assert done.returncode == 0
+    assert f'cd "{ROOT.resolve()}/solution" && dotnet build' in done.stdout
+
+
+def telemetry(tmp_path: Path, os_name: str) -> Path:
+    home = tmp_path / "home"
+    node = tmp_path / "component"
+    args = ["make", "-f", str(ROOT / "Makefile"), "node-telemetry"]
+    args += [f"OS_NAME={os_name}", f"HOME={home}", f"NODE_DIR={node}"]
+    assert run(args, tmp_path).returncode == 0
+    return home
+
+
+@pytest.mark.parametrize(
+    ("os_name", "place"),
+    [
+        ("Linux", "home/.config/Microsoft/PowerAppsCli"),
+        ("Darwin", "component/~/Library/Microsoft/PowerAppsCli"),
+    ],
+)
+def test_node_telemetry_turns_the_setting_off(
+    tmp_path: Path, os_name: str, place: str
+) -> None:
+    telemetry(tmp_path, os_name)
+    files = sorted(tmp_path.rglob("usersettings.json"))
+    assert files == [tmp_path / place / "usersettings.json"]
+    found = json.loads(files[0].read_text(encoding="utf-8"))
+    assert found["telemetryEnabled"] is False
+
+
+def test_the_component_build_runs_no_npm_install() -> None:
+    tree = ET.parse(ROOT / "component" / "component.pcfproj")
+    space = {"m": "http://schemas.microsoft.com/developer/msbuild/2003"}
+    found = [x.text for x in tree.iterfind(".//m:PcfEnableAutoNpmInstall", space)]
+    assert found == ["false"]
+    assert tree.find(".//m:PcfAlwaysNpmInstall", space) is None
