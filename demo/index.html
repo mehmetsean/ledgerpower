@@ -208,7 +208,7 @@ thead th { text-align: left; }
 <tr><th scope="row">Component inside a model-driven or canvas app, real dataset paging and sorting</th><td>Written, not run yet</td></tr>
 <tr><th scope="row">Table, column, relationship and role files</th><td>Checked as text</td></tr>
 <tr><th scope="row">Model-driven app, site map and invoice view</th><td>Checked as text. Packed by the CLI</td></tr>
-<tr><th scope="row">Packed zip that holds tables, roles, the app and the component</th><td>Ran locally (dotnet build of solution/ledgerpower.cdsproj, run by make pack; it needs NuGet network access and runs npm inside the build)</td></tr>
+<tr><th scope="row">Packed zip that holds tables, roles, the app and the component</th><td>Ran locally (dotnet build of solution/ledgerpower.cdsproj, run by make pack; it needs NuGet network access and runs npm run build inside the build, with the automatic npm install turned off)</td></tr>
 <tr><th scope="row">Version stamping</th><td>Ran locally</td></tr>
 <tr><th scope="row">Planted defect benchmark</th><td>Ran locally: the validators, and pac solution pack for each planted copy</td></tr>
 <tr><th scope="row">Demo pages in demo/</th><td>Ran locally: built by tools/build_demo.py from synthbiz data and the component bundle</td></tr>

@@ -63,11 +63,11 @@ The first prints every command the proof script would run, with sample values, a
 
 ## How to check
 
-1. Install .NET SDK 11.0.100 or a later patch (see `global.json`), uv, Node 22.12 or later with npm, git and perl. [docs/setup.md](docs/setup.md) has the details.
+1. Install .NET SDK 11.0.100 or a later patch (see `global.json`), uv, Node 22.22.2 or later with npm, git and perl. [docs/setup.md](docs/setup.md) has the details.
 2. Run `make setup`. It needs network access to nuget.org, PyPI, the npm registry and GitHub.
 3. Run `make check`.
 
-`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran on one macOS machine. The setup steps of the workflow for a public repository have not run yet.
+`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran on one macOS machine. The workflow runs on `ubuntu-latest` only (check: `gh run list --workflow ci --limit 5`).
 
 ## Design
 
@@ -75,19 +75,19 @@ The first prints every command the proof script would run, with sample values, a
 
 ## Limits
 
-- A zip that packs can still fail on import. Nothing here has been imported.
-- No connector was created. No tool checked the Swagger file against the Swagger 2.0 specification, and its host is a placeholder. The connector files are not part of the solution zip ([ADR 3](docs/adr/0003-hand-written-swagger.md)).
-- The solution files are written by a script or by hand, not exported from an environment. The element that binds the component to the invoice view was written from our reading of the format.
-- The flow was never imported, turned on or run. The flow model and the function that writes its diagram text (`to_mermaid`) are our reading of the format, not the service.
-- The same-person rule compares the responder email with the text column `tzk_enteredby`, which a person with write on invoices can change.
-- The approval is not a real control. The clerk role has create and write on `tzk_invoice` ([ADR 9](docs/adr/0009-dataverse-tables-and-cents.md)), and the flow is written to start only when a row is created. So the role files let a person with that role create an invoice below the threshold and raise the amount later with no approval, set the status to Approved by hand with no approval row, and raise the amount while an approval is pending, or after it, and still leave the invoice Approved. An invoice that the flow sets back to Open (for example after a timeout, an answer from the entering user or a failed step) gets no new approval from this flow. The condition reads only `tzk_amountcents`: `tzk_amount` is a separate column and nothing in these files keeps the two equal. The approver role has write on `tzk_invoice` and create and write on `tzk_approval`, so a person with that role can set the status by hand and add or change approval rows. The rows are not proof of an approval.
-- The flow puts no amount column and no vendor column into the approval request. Its title is the invoice name, and its details are the entering user and one fixed sentence, so the request text does not show the approver the amount or the vendor.
-- Text that a user types (`tzk_name`, `tzk_enteredby`) goes into the approval title and details, so a clerk could put misleading text or links in front of the approver (rendering not verified).
-- The flow compares the responder only with `tzk_enteredby`, never with the approver address variable (`tzk_approveremail`), so an answer from another responder counts.
-- The Power Fx formulas ran on the open-source interpreter only, which is not the runtime of an app. `SamePersonCheck` compares text and is not a control.
-- The component was not tested inside an app host. The demo page uses a fake context.
-- `info.version` in the Swagger file and `contentVersion` in the flow definition are separate API and flow versions: `make stamp` does not write them and `make version` does not check them.
-- The CLI was tried on one machine only, with one version.
+[docs/local-limits.md](docs/local-limits.md) has the detail of each line under "Limits in detail".
+
+- Nothing here has been imported, and a zip that packs can still fail on import. Check: `grep -n import Makefile` prints nothing, so no make target imports the zip.
+- No connector was created, and no tool checked the Swagger file against its specification. Check: `grep -rln 'connector create' src tests` lists only the proof script and its tests.
+- The solution files were written by a script or by hand, not exported from an environment. Check: `make solution` runs `tools/gen_entities.py --check` and then `ledgerpower.solutioncheck`.
+- The flow never ran. The flow model and `to_mermaid` are our reading of the format. Check: `.venv/bin/pytest tests/test_flowsim.py --no-cov` runs the flow file on the local model only.
+- The approval is not a real control: the roles let a person change amounts, statuses and approval rows around it. Check: `.venv/bin/pytest tests/test_control_limits.py --no-cov -k role`.
+- The approval request shows no amount and no vendor, and it carries text that a user typed. Check: `.venv/bin/pytest tests/test_control_limits.py --no-cov -k "approval_request or typed_columns"`.
+- The same-person rule compares text that a writer can change, and an answer from any other responder counts. Check: `.venv/bin/pytest tests/test_control_limits.py --no-cov -k another_responder`.
+- The Power Fx formulas ran on the open-source interpreter only, not in an app. Check: `make fx` runs them on `Microsoft.PowerFx.Interpreter`.
+- The component was not tested inside an app host. Check: `cd component && npm test` runs every component test in jsdom, none in an app host.
+- `make version` does not check the API version in the Swagger file or the flow version. Check: `.venv/bin/pytest tests/test_stamp_version.py --no-cov -k not_stamped`.
+- The CLI was tried on one machine with one version. Check: `dotnet tool list` prints the one pinned CLI version. The machine is named in docs/local-limits.md, and no script checks it.
 
 All business data is synthetic and comes from synthbiz; see [DATA.md](DATA.md). One third-party schema file is stored with its own license.
 

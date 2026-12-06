@@ -237,8 +237,12 @@ def test_the_api_and_flow_versions_are_not_stamped(tmp_path: Path) -> None:
     flow = next((ROOT / "solution/src/Workflows").glob("*.json"))
     definition = json.loads(flow.read_text("utf-8"))["properties"]["definition"]
     assert definition["contentVersion"] == "1.0.0.0"
-    for name in ("README.md", "docs/spec.md", "docs/local-limits.md", "CHANGELOG.md"):
+    for name in ("docs/spec.md", "docs/local-limits.md", "CHANGELOG.md"):
         assert NOT_STAMPED in text(ROOT, name), name
+    assert (
+        "- `make version` does not check the API version in the Swagger file or "
+        "the flow version."
+    ) in text(ROOT, "README.md")
 
 
 @pytest.mark.parametrize("argv", [[], ["check"], ["--check", "--write"]])

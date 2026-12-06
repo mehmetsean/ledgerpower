@@ -20,9 +20,11 @@ from ledgerpower.proof.run import (
     SCREENSHOTS,
     SEED_COUNT,
     THRESHOLD_CENTS,
+    Proof,
     has_solution,
     ids_for,
     main,
+    shorten,
 )
 from ledgerpower.proof.runner import ProofError, Reply
 from tests.proof_support import ENV, HOST, NEW_CONNECTOR, SECRET, SENSITIVE, Fake
@@ -239,6 +241,70 @@ def test_output_is_escaped_before_it_is_printed() -> None:
     assert max(len(line) for line in lines) < 500
 
 
+def test_a_long_error_keeps_its_start_and_its_end() -> None:
+    class Long(Fake):
+        def command(self, argv: Sequence[str]) -> str:
+            if "who" in argv:
+                raise ProofError("first part " + "x" * 5000 + " the real cause")
+            return super().command(argv)
+
+    fake = Long()
+    assert full_run(fake)[0] == 1
+    steps = result(fake)["steps"]
+    assert isinstance(steps, list)
+    found = {s["name"]: s["detail"] for s in steps}["check the environment"]
+    assert found.startswith("ProofError: first part x")
+    assert found.endswith("x the real cause")
+    assert " ... " in found
+    assert len(found) == 400
+
+
+def test_the_proof_guide_states_the_error_cut() -> None:
+    guide = (ROOT / "docs" / "proof.md").read_text(encoding="utf-8")
+    assert (
+        "An error text longer than 400 characters keeps its first 100 and its "
+        'last 295 characters, joined by " ... ".'
+    ) in guide
+
+
+@pytest.mark.parametrize("after", [0, 295 - len(SECRET) // 2])
+def test_a_secret_near_the_cut_of_a_long_error_is_hidden(after: int) -> None:
+    class Tail(Fake):
+        def command(self, argv: Sequence[str]) -> str:
+            if "who" in argv:
+                raise ProofError("x" * 5000 + SECRET + "y" * after)
+            return super().command(argv)
+
+    fake = Tail()
+    _, lines = full_run(fake)
+    stored = fake.saved["results.json"] + "\n".join(lines)
+    assert SECRET[-(len(SECRET) // 2) :] not in stored
+    if after == 0:
+        assert "x<client secret>" in stored
+
+
+def test_a_clean_teardown_with_something_kept_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(Proof, "remove_folder", lambda self: "kept")
+    fake = Fake()
+    code, lines = full_run(fake)
+    assert set(statuses(fake).values()) == {"ok"}
+    assert code == 1
+    assert any("ledgerpower-proof folder" in x for x in lines)
+
+
+@given(st.text(max_size=900))
+def test_shorten_keeps_short_text_and_cuts_long_text(text: str) -> None:
+    found = shorten(text)
+    if len(text) <= 400:
+        assert found == text
+    else:
+        assert len(found) == 400
+        assert found.startswith(text[:100])
+        assert found.endswith(text[-295:])
+
+
 @pytest.mark.parametrize("error", [BrokenPipeError(), ValueError("closed")])
 def test_a_dead_output_does_not_stop_the_teardown(error: Exception) -> None:
     def dead(text: str) -> None:
@@ -396,9 +462,11 @@ def test_interactive_sign_in_makes_no_web_call() -> None:
     fake = Fake()
     env = {**ENV, "LEDGERPOWER_APP_ID": "", "LEDGERPOWER_CLIENT_SECRET": ""}
     env["LEDGERPOWER_API_HOST"] = ""
-    full_run(fake, env)
+    code, _ = full_run(fake, env)
+    assert code == 1
     assert not any(e.startswith(("GET ", "POST ", "PATCH ")) for e in fake.events)
     found = statuses(fake)
+    assert found["teardown: turn the flow off"] == "skipped"
     for name in ("web token", "turn the flow off", "load seed rows", "connector"):
         assert found[name] == "skipped", name
     assert found["live API call"] == "skipped"

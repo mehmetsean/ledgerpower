@@ -10,7 +10,7 @@ from tests.solution_support import ROOT, SOURCE
 
 ADR = "docs/adr/0004-flow-checker-and-model.md"
 APPROVER = "Approver email (tzk_approveremail)"
-PLACES = ["README.md", "docs/spec.md", ADR]
+PLACES = ["docs/local-limits.md", "docs/spec.md", ADR]
 LIMITS = [
     "The approval is not a real control.",
     "create an invoice below the threshold and raise the amount later with no "
@@ -41,6 +41,32 @@ def test_every_limits_section_states_the_control_gaps() -> None:
     for name in PLACES:
         for sentence in LIMITS:
             assert sentence in read(name), (name, sentence)
+
+
+def test_the_readme_limits_are_one_short_line_each() -> None:
+    section = read("README.md").split("\n## Limits\n", 1)[1].split("\n## ", 1)[0]
+    assert "(docs/local-limits.md)" in section
+    assert "Limits in detail" in section
+    assert "\n## Limits in detail\n" in read("docs/local-limits.md")
+    lines = [x for x in section.splitlines() if x.startswith("- ")]
+    starts = [
+        "- Nothing here has been imported,",
+        "- No connector was created,",
+        "- The solution files were written by a script or by hand,",
+        "- The flow never ran. The flow model and `to_mermaid`",
+        "- The approval is not a real control:",
+        "- The approval request shows no amount and no vendor,",
+        "- The same-person rule compares text that a writer can change,",
+        "- The Power Fx formulas ran on the open-source interpreter only,",
+        "- The component was not tested inside an app host.",
+        "- `make version` does not check the API version",
+        "- The CLI was tried on one machine with one version.",
+    ]
+    assert len(lines) == len(starts) == 11
+    for line, start in zip(lines, starts, strict=True):
+        assert line.startswith(start), line
+        assert len(line) <= 200, line
+        assert line.count(" Check: ") == 1, line
 
 
 def test_clerk_role_can_create_and_write_invoices() -> None:

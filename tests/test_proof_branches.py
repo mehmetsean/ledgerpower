@@ -812,3 +812,40 @@ def test_a_loopback_or_private_api_host_is_refused(host: str) -> None:
     message = "^LEDGERPOWER_API_HOST must be a public https host name$"
     with pytest.raises(ConfigError, match=message):
         api_host_name(host)
+
+
+def bare_proof() -> Proof:
+    return Proof(SAMPLE, DryRunner(SAMPLE.host), ROOT, lambda: "id", lambda x: None)
+
+
+@pytest.mark.parametrize(
+    ("name", "status", "code"),
+    [
+        ("teardown: delete rows", "skipped", 1),
+        ("teardown: delete rows", "failed", 1),
+        ("teardown: delete rows", "ok", 0),
+        ("connector", "skipped", 0),
+        ("connector", "failed", 1),
+    ],
+)
+def test_a_teardown_step_that_did_not_finish_fails_the_run(
+    name: str, status: str, code: int
+) -> None:
+    proof = bare_proof()
+    proof.records.append(Record(name, status, "", []))
+    assert int(proof.failed()) == code
+
+
+@pytest.mark.parametrize(
+    "flag",
+    ["rows", "flow_on", "connector_tried", "solution_ours", "folder", "signed_in"],
+)
+def test_anything_left_to_clean_fails_the_run(flag: str) -> None:
+    proof = bare_proof()
+    assert not proof.unfinished()
+    value: object = {
+        "rows": [("tzk_invoices", "id", "PROOF-ABOVE")],
+        "folder": ROOT,
+    }.get(flag, True)
+    setattr(proof, flag, value)
+    assert proof.unfinished()

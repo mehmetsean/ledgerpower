@@ -48,7 +48,7 @@ def test_file_claims_by_hand() -> None:
     assert "with 2 environment variables and 2 connection references" in found
     assert "4 Power Fx formulas" in found
     assert "into 5 age groups" in found
-    assert "Node 22.12 or later" in found
+    assert "Node 22.22.2 or later" in found
     assert "Swagger 2.0" in found
 
 

@@ -10,10 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 LICENSE_LINE = "Copyright (c) 2026 Mehmet Tuzunkan. All rights reserved."
 
 
-UPLOAD = (
-    "!github.event.repository.private && github.event_name == 'push' "
-    "&& github.ref == 'refs/heads/main'"
-)
+UPLOAD = "github.event_name == 'push' && github.ref == 'refs/heads/main'"
 
 
 def test_license_is_the_template_with_the_year() -> None:
@@ -63,7 +60,7 @@ def test_workflow_actions_are_pinned_to_full_hashes() -> None:
     assert "cancel-in-progress: ${{ github.event_name == 'pull_request' }}" in text
 
 
-def test_the_zip_is_uploaded_only_when_the_repo_is_not_private() -> None:
+def test_the_zip_is_uploaded_only_on_a_push_to_main() -> None:
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     steps = [s for s in re.split(r"(?m)^      - ", text) if "upload-artifact@" in s]
     assert len(steps) == 1
@@ -77,14 +74,14 @@ def test_the_zip_is_uploaded_only_when_the_repo_is_not_private() -> None:
     assert job.index("run: make readme") < job.index("upload-artifact@")
 
 
-def test_every_setup_or_upload_action_skips_a_private_repo() -> None:
+def test_only_the_upload_action_has_a_condition() -> None:
     text = (ROOT / ".github" / "workflows" / "ci.yml").read_text(encoding="utf-8")
     steps = [s for s in re.split(r"(?m)^      - ", text) if "uses: " in s]
     others = [s for s in steps if "actions/checkout@" not in s]
     assert len(others) == 4
-    setup = "if: ${{ !github.event.repository.private }}\n"
-    assert [s.startswith(setup) for s in others] == [True, True, True, False]
+    assert [s.startswith("if: ") for s in others] == [False, False, False, True]
     assert others[3].startswith(f"if: ${{{{ {UPLOAD} }}}}\n")
+    assert text.count("if: ") == 2
 
 
 def test_python_install_uses_hashes() -> None:
