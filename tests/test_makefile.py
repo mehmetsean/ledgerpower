@@ -7,12 +7,27 @@ from pathlib import Path
 
 import pytest
 
+from tests.pac_support import require_dotnet
+
 ROOT = Path(__file__).resolve().parent.parent
 
 
-def run(args: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+def clean_env() -> dict[str, str]:
+    drop = ("MAKEFLAGS", "MFLAGS", "MAKELEVEL")
+    return {k: v for k, v in os.environ.items() if k not in drop}
+
+
+def run(
+    args: list[str], cwd: Path, env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        args, cwd=cwd, capture_output=True, text=True, timeout=60, check=False
+        args,
+        cwd=cwd,
+        env=clean_env() if env is None else env,
+        capture_output=True,
+        text=True,
+        timeout=60,
+        check=False,
     )
 
 
@@ -68,21 +83,13 @@ def test_node_version_passes_here() -> None:
 def test_pack_builds_from_the_real_path(tmp_path: Path) -> None:
     link = tmp_path / "link"
     link.symlink_to(ROOT, target_is_directory=True)
-    done = subprocess.run(
-        ["make", "-n", "pack"],
-        cwd=link,
-        env={**os.environ, "PWD": str(link)},
-        capture_output=True,
-        text=True,
-        timeout=60,
-        check=False,
-    )
+    done = run(["make", "-n", "pack"], link, {**clean_env(), "PWD": str(link)})
     assert done.returncode == 0
     assert f'cd "{ROOT.resolve()}/solution" && dotnet build' in done.stdout
 
 
 def telemetry(tmp_path: Path, os_name: str) -> Path:
-    home = tmp_path / "home"
+    home = tmp_path / "a home"
     node = tmp_path / "component"
     args = ["make", "-f", str(ROOT / "Makefile"), "node-telemetry"]
     args += [f"OS_NAME={os_name}", f"HOME={home}", f"NODE_DIR={node}"]
@@ -93,7 +100,7 @@ def telemetry(tmp_path: Path, os_name: str) -> Path:
 @pytest.mark.parametrize(
     ("os_name", "place"),
     [
-        ("Linux", "home/.config/Microsoft/PowerAppsCli"),
+        ("Linux", "a home/.config/Microsoft/PowerAppsCli"),
         ("Darwin", "component/~/Library/Microsoft/PowerAppsCli"),
     ],
 )
@@ -113,3 +120,12 @@ def test_the_component_build_runs_no_npm_install() -> None:
     found = [x.text for x in tree.iterfind(".//m:PcfEnableAutoNpmInstall", space)]
     assert found == ["false"]
     assert tree.find(".//m:PcfAlwaysNpmInstall", space) is None
+
+
+def test_the_evaluated_project_turns_npm_install_off() -> None:
+    require_dotnet()
+    args = ["dotnet", "msbuild", "component/component.pcfproj"]
+    args += ["-getProperty:PcfEnableAutoNpmInstall"]
+    done = run(args, ROOT)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert done.stdout.strip() == "false"
