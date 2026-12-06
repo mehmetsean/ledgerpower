@@ -2,6 +2,7 @@ import ast
 import re
 from pathlib import Path
 
+import ledgerpower
 from ledgerpower.flowschema import MAX_ENTRIES, MAX_ERRORS, MAX_VALUES
 from ledgerpower.flowsim import (
     MAX_ACTIONS,
@@ -332,3 +333,13 @@ def test_notices_name_the_pages_that_hold_urls() -> None:
     ) in notices
     for name in ("spec.md", "local-limits.md", "benchmark.md"):
         assert "learn.microsoft.com/" in read(ROOT / "docs" / name), name
+
+
+def test_version_matches_the_newest_changelog_heading() -> None:
+    text = read(ROOT / "CHANGELOG.md")
+    headings = re.findall(r"(?m)^## (.+)$", text)
+    assert headings[0] == "Unreleased"
+    numbered = [x for x in headings if re.fullmatch(r"\d+\.\d+\.\d+", x)]
+    assert numbered
+    assert numbered[0] == read(ROOT / "VERSION").strip() == ledgerpower.__version__
+    assert re.search(r"(?m)^## Unreleased\n\n## ", text)
