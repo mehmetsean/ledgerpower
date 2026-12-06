@@ -10,7 +10,7 @@ from tests.solution_support import ROOT, SOURCE
 
 ADR = "docs/adr/0004-flow-checker-and-model.md"
 APPROVER = "Approver email (tzk_approveremail)"
-PLACES = ["README.md", "docs/spec.md", ADR]
+PLACES = ["docs/local-limits.md", "docs/spec.md", ADR]
 LIMITS = [
     "The approval is not a real control.",
     "create an invoice below the threshold and raise the amount later with no "
@@ -41,6 +41,17 @@ def test_every_limits_section_states_the_control_gaps() -> None:
     for name in PLACES:
         for sentence in LIMITS:
             assert sentence in read(name), (name, sentence)
+
+
+def test_the_readme_limits_are_one_short_line_each() -> None:
+    section = read("README.md").split("\n## Limits\n", 1)[1].split("\n## ", 1)[0]
+    assert "(docs/local-limits.md)" in section
+    assert "Limits in detail" in section
+    assert "\n## Limits in detail\n" in read("docs/local-limits.md")
+    lines = [x for x in section.splitlines() if x.startswith("- ")]
+    assert len(lines) >= 10
+    assert all(len(x) <= 120 for x in lines), [x for x in lines if len(x) > 120]
+    assert "The approval is not a real control:" in section
 
 
 def test_clerk_role_can_create_and_write_invoices() -> None:
