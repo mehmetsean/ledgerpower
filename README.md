@@ -63,7 +63,7 @@ The first prints every command the proof script would run, with sample values, a
 
 ## How to check
 
-1. Install .NET SDK 11.0.100 or a later patch (see `global.json`), uv, Node 22.12 or later with npm, git and perl. [docs/setup.md](docs/setup.md) has the details.
+1. Install .NET SDK 11.0.100 or a later patch (see `global.json`), uv, Node 22.22.2 or later with npm, git and perl. [docs/setup.md](docs/setup.md) has the details.
 2. Run `make setup`. It needs network access to nuget.org, PyPI, the npm registry and GitHub.
 3. Run `make check`.
 

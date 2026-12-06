@@ -1,6 +1,6 @@
 # Setup
 
-Needed on the machine: .NET SDK 11.0.100 or a later patch of the 11.0.1xx band (`global.json`, roll forward is `latestPatch`), uv, Node 22.12 or later with npm, git and perl (the `dashes` check uses both). The checks were run on macOS only.
+Needed on the machine: .NET SDK 11.0.100 or a later patch of the 11.0.1xx band (`global.json`, roll forward is `latestPatch`), uv, Node 22.22.2 or later with npm, git and perl (the `dashes` check uses both). The checks were run on macOS only.
 
 ## Install
 

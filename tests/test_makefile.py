@@ -76,6 +76,31 @@ def test_node_version_fails_when_node_is_too_old(tmp_path: Path) -> None:
     assert "999.0.0 or later is needed" in done.stderr
 
 
+def node_check(tmp_path: Path, need: str) -> subprocess.CompletedProcess[str]:
+    folder = tmp_path / "component"
+    folder.mkdir()
+    (folder / "package.json").write_text(f'{{"engines": {{"node": ">={need}"}}}}')
+    args = ["make", "-f", str(ROOT / "Makefile"), "node-version"]
+    return run([*args, f"NODE_DIR={folder}"], ROOT)
+
+
+def test_node_version_compares_the_patch(tmp_path: Path) -> None:
+    have = [int(x) for x in node_version().split(".")]
+    later = f"{have[0]}.{have[1]}.{have[2] + 1}"
+    done = node_check(tmp_path, later)
+    assert done.returncode != 0
+    assert f"{later} or later is needed" in done.stderr
+
+
+def test_node_version_accepts_the_running_version(tmp_path: Path) -> None:
+    assert node_check(tmp_path, node_version()).returncode == 0
+
+
+def node_version() -> str:
+    done = run(["node", "-p", "process.versions.node"], ROOT)
+    return done.stdout.strip()
+
+
 def test_node_version_passes_here() -> None:
     assert run(["make", "node-version"], ROOT).returncode == 0
 

@@ -34,7 +34,7 @@ setup: node-version
 	$(MAKE) node-setup
 
 node-version:
-	node -e 'const need=require("$(abspath $(NODE_DIR))/package.json").engines.node.replace(">=","").split(".").map(Number);const have=process.versions.node.split(".").map(Number);const ok=have[0]>need[0]||(have[0]===need[0]&&have[1]>=need[1]);if(!ok){console.error("Node "+need.join(".")+" or later is needed, found "+process.version);process.exit(1)}'
+	node -e 'const need=require("$(abspath $(NODE_DIR))/package.json").engines.node.replace(">=","").split(".").map(Number);const have=process.versions.node.split(".").map(Number);let ok=true;for(let i=0;i<3;i++){if(have[i]!==need[i]){ok=have[i]>need[i];break}}if(!ok){console.error("Node "+need.join(".")+" or later is needed, found "+process.version);process.exit(1)}'
 
 node-telemetry:
 	mkdir -p "$(PCF_SETTINGS)"
