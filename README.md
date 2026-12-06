@@ -67,7 +67,7 @@ The first prints every command the proof script would run, with sample values, a
 2. Run `make setup`. It needs network access to nuget.org, PyPI, the npm registry and GitHub.
 3. Run `make check`.
 
-`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran on one macOS machine and in the workflow, which runs on `ubuntu-latest` only (check: `gh run list --workflow ci --limit 5`).
+`make check` runs ruff, `mypy --strict` on `src`, `tests`, `tools`, `benchmarks` and `scripts`, a check for dash characters, pytest with coverage (at least 90 percent, for `src/ledgerpower`, `tools`, `benchmarks` and `scripts`), the file checkers, the Power Fx tests, the component lint, types, tests and build, the demo check, both benchmarks, the zip build with its check, and the README numbers. The CI workflow runs `make node-version`, `setup`, `lint`, `types`, `dashes`, `test`, `solution`, `connector`, `flow`, `settings`, `version`, `fx`, `node-lint`, `node-types`, `node-test`, `node-build`, `demo-check`, `node-bench`, `pack`, `bench` and `readme`. These checks ran once on one macOS machine (no log in the repo; repeat with `make check`) and in the workflow, which runs on `ubuntu-latest` only (check: `gh run list --workflow ci --limit 5`).
 
 ## Design
 
@@ -87,7 +87,7 @@ The first prints every command the proof script would run, with sample values, a
 - The Power Fx formulas ran on the open-source interpreter only, not in an app. Check: `make fx` runs them on `Microsoft.PowerFx.Interpreter`.
 - The component was not tested inside an app host. Check: `cd component && npm test` runs every component test in jsdom, none in an app host.
 - `make version` does not check the API version in the Swagger file or the flow version. Check: `.venv/bin/pytest tests/test_stamp_version.py --no-cov -k not_stamped`.
-- The CLI was tried on one machine with one version. Check: `dotnet tool list` prints the one pinned CLI version. The machine is named in docs/local-limits.md, and no script checks it.
+- The CLI was tried on one machine with one version. Check: `dotnet tool list` prints the one pinned CLI version. The machine is described in docs/local-limits.md, and no script checks it.
 
 All business data is synthetic and comes from synthbiz; see [DATA.md](DATA.md). One third-party schema file is stored with its own license.
 
