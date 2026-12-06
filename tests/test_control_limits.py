@@ -50,7 +50,8 @@ def test_the_readme_limits_are_one_short_line_each() -> None:
     assert "\n## Limits in detail\n" in read("docs/local-limits.md")
     lines = [x for x in section.splitlines() if x.startswith("- ")]
     assert len(lines) >= 10
-    assert all(len(x) <= 120 for x in lines), [x for x in lines if len(x) > 120]
+    assert all(len(x) <= 160 for x in lines), [x for x in lines if len(x) > 160]
+    assert all(" Check: " in x for x in lines), [x for x in lines if "Check:" not in x]
     assert "The approval is not a real control:" in section
 
 

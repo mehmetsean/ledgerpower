@@ -77,17 +77,17 @@ The first prints every command the proof script would run, with sample values, a
 
 [docs/local-limits.md](docs/local-limits.md) has the detail of each line under "Limits in detail".
 
-- Nothing here has been imported, and a zip that packs can still fail on import.
-- No connector was created, and no tool checked the Swagger file against its specification.
-- The solution files were written by a script or by hand, not exported from an environment.
-- The flow never ran. The flow model and `to_mermaid` are our reading of the format.
-- The approval is not a real control: the roles let a person change amounts, statuses and approval rows around it.
-- The approval request shows no amount and no vendor, and it carries text that a user typed.
-- The same-person rule compares text that a writer can change, and an answer from any other responder counts.
-- The Power Fx formulas ran on the open-source interpreter only, not in an app.
-- The component was not tested inside an app host.
-- `make version` does not check the API version in the Swagger file or the flow version.
-- The CLI was tried on one machine with one version.
+- Nothing here has been imported, and a zip that packs can still fail on import. Check: `make pack` only builds and reads the zip.
+- No connector was created, and no tool checked the Swagger file against its specification. Check: `make connector`.
+- The solution files were written by a script or by hand, not exported from an environment. Check: `make solution`.
+- The flow never ran. The flow model and `to_mermaid` are our reading of the format. Check: `tests/test_flowsim.py`.
+- The approval is not a real control: the roles let a person change amounts, statuses and approval rows around it. Check: `tests/test_control_limits.py`.
+- The approval request shows no amount and no vendor, and it carries text that a user typed. Check: `tests/test_control_limits.py`.
+- The same-person rule compares text that a writer can change, and an answer from any other responder counts. Check: `tests/test_control_limits.py`.
+- The Power Fx formulas ran on the open-source interpreter only, not in an app. Check: `make fx`.
+- The component was not tested inside an app host. Check: `component/tests/fakes.ts` is the fake context the tests use.
+- `make version` does not check the API version in the Swagger file or the flow version. Check: `tests/test_stamp_version.py`.
+- The CLI was tried on one machine with one version. Check: `.config/dotnet-tools.json` pins that version.
 
 All business data is synthetic and comes from synthbiz; see [DATA.md](DATA.md). One third-party schema file is stored with its own license.
 
