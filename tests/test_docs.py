@@ -150,8 +150,9 @@ def test_workflow_runner_covers_every_job() -> None:
     jobs = re.findall(r"(?m)^  [a-z]+:$", text.split("\njobs:\n")[1])
     assert len(jobs) == 2
     assert len(runs_on) == 2
-    assert runs_on[0] == runs_on[1]
-    assert """fromJSON('["self-hosted","tuzunko-local"]')""" in runs_on[0]
+    assert runs_on == ["ubuntu-latest", "ubuntu-latest"]
+    for word in ("self-hosted", "tuzunko", "repository.private"):
+        assert word not in text
     assert text.count("timeout-minutes:") == 2
 
 
