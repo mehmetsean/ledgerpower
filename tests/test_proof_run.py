@@ -15,14 +15,12 @@ from ledgerpower.proof.config import GUID
 from ledgerpower.proof.run import (
     ABOVE_CENTS,
     BELOW_CENTS,
-    ERROR_CUT,
-    ERROR_HEAD,
-    GAP,
     ROOT,
     SAMPLE,
     SCREENSHOTS,
     SEED_COUNT,
     THRESHOLD_CENTS,
+    Proof,
     has_solution,
     ids_for,
     main,
@@ -263,11 +261,37 @@ def test_a_long_error_keeps_its_start_and_its_end() -> None:
 
 def test_the_proof_guide_states_the_error_cut() -> None:
     guide = (ROOT / "docs" / "proof.md").read_text(encoding="utf-8")
-    tail = ERROR_CUT - ERROR_HEAD - len(GAP)
     assert (
-        f"An error text longer than {ERROR_CUT} characters keeps its first "
-        f'{ERROR_HEAD} and its last {tail} characters, joined by "{GAP}".'
+        "An error text longer than 400 characters keeps its first 100 and its "
+        'last 295 characters, joined by " ... ".'
     ) in guide
+
+
+@pytest.mark.parametrize("after", [0, 295 - len(SECRET) // 2])
+def test_a_secret_near_the_cut_of_a_long_error_is_hidden(after: int) -> None:
+    class Tail(Fake):
+        def command(self, argv: Sequence[str]) -> str:
+            if "who" in argv:
+                raise ProofError("x" * 5000 + SECRET + "y" * after)
+            return super().command(argv)
+
+    fake = Tail()
+    _, lines = full_run(fake)
+    stored = fake.saved["results.json"] + "\n".join(lines)
+    assert SECRET[-(len(SECRET) // 2) :] not in stored
+    if after == 0:
+        assert "x<client secret>" in stored
+
+
+def test_a_clean_teardown_with_something_kept_fails_the_run(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(Proof, "remove_folder", lambda self: "kept")
+    fake = Fake()
+    code, lines = full_run(fake)
+    assert set(statuses(fake).values()) == {"ok"}
+    assert code == 1
+    assert any("ledgerpower-proof folder" in x for x in lines)
 
 
 @given(st.text(max_size=900))

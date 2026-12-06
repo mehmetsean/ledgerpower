@@ -64,7 +64,7 @@ Deleting an unmanaged solution removes only the solution container. The tables, 
 
 ## Evidence
 
-The script exits with 1 when a step failed, when a teardown step failed or was skipped, or when it still holds something to clean up: rows, a flow that may be on, a connector it tried to create, the solution, the temp folder or the sign-in profile. A run without a service principal therefore exits with 1, because it cannot turn the flow off. An error text longer than 400 characters keeps its first 100 and its last 295 characters, joined by " ... ".
+The script exits with 1 when a step failed, when a teardown step failed or was skipped, or when it still holds something to clean up: rows, a flow that may be on, a connector it tried to create, the solution, the temp folder or the sign-in profile. A run without a service principal therefore exits with 1 once the import was tried, because it cannot turn the flow off. A run can still exit with 0 while "Left over" names open approval requests and the components of the solution: no step of the script can remove those (an approval waits for a person, and deleting an unmanaged solution keeps its components), so they are listed for the person and do not change the exit code. An error text longer than 400 characters keeps its first 100 and its last 295 characters, joined by " ... ".
 
 The script writes `evidence/<UTC timestamp>/results.json` (steps, status, commands with placeholders, error text, what is left over) and `screenshots.md`. The folder is ignored by git.
 

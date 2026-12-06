@@ -12,12 +12,15 @@ export PP_TOOLS_TELEMETRY_OPTOUT := 1
 
 NODE_DIR := component
 FX_DIR := powerfx/LedgerPower.Fx.Tests
-OS_NAME ?= $(shell uname -s)
+LP_OS := $(shell uname -s)
 PCF_OFF := {"settingVersion":"1.0","uniqueId":"00000000-0000-0000-0000-000000000000","telemetryEnabled":false}
-ifeq ($(OS_NAME),Linux)
-PCF_SETTINGS := $(HOME)/.config/Microsoft/PowerAppsCli
+ifeq ($(LP_OS),Linux)
+PCF_HOME := $(abspath $(NODE_DIR))/.pcf-home
+PCF_SETTINGS := $(PCF_HOME)/.config/Microsoft/PowerAppsCli
+PCF_ENV := HOME="$(PCF_HOME)" DOTNET_CLI_HOME="$(HOME)" NUGET_PACKAGES="$(NUGET_DIR)"
 else
 PCF_SETTINGS := $(NODE_DIR)/~/Library/Microsoft/PowerAppsCli
+PCF_ENV :=
 endif
 
 .PHONY: setup tools node-version node-telemetry node-setup lint types dashes test solution connector flow settings stamp version fx pack bench bench-write readme demo demo-check node-bench node-bench-write node-lint node-types node-test node-build check
@@ -98,21 +101,21 @@ bench:
 bench-write:
 	$(VENV)/bin/python -m benchmarks.planted --write
 
-pack:
-	cd "$(CURDIR)/solution" && dotnet build
+pack: node-telemetry
+	cd "$(CURDIR)/solution" && $(PCF_ENV) dotnet build
 	$(VENV)/bin/python -m ledgerpower.zipcheck solution/bin/Debug/ledgerpower.zip solution/src component/AgingBuckets/ControlManifest.Input.xml VERSION
 
 node-lint:
 	cd $(NODE_DIR) && npm run lint
 
 node-types: node-telemetry
-	cd $(NODE_DIR) && npm run refreshTypes && npm run typecheck
+	cd $(NODE_DIR) && $(PCF_ENV) npm run refreshTypes && $(PCF_ENV) npm run typecheck
 
 node-test:
 	cd $(NODE_DIR) && npm test
 
 node-build: node-telemetry
-	cd $(NODE_DIR) && npm run build -- --buildMode production
+	cd $(NODE_DIR) && $(PCF_ENV) npm run build -- --buildMode production
 	@! grep -qiE 'vitest|jsdom|axe-core|fast-check|caniuse|node_modules' $(NODE_DIR)/out/controls/AgingBuckets/bundle.js
 	@echo bundle check ok
 

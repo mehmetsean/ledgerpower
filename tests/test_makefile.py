@@ -85,14 +85,16 @@ def test_pack_builds_from_the_real_path(tmp_path: Path) -> None:
     link.symlink_to(ROOT, target_is_directory=True)
     done = run(["make", "-n", "pack"], link, {**clean_env(), "PWD": str(link)})
     assert done.returncode == 0
-    assert f'cd "{ROOT.resolve()}/solution" && dotnet build' in done.stdout
+    found = [" ".join(x.split()) for x in done.stdout.splitlines()]
+    assert f'cd "{ROOT.resolve()}/solution" && dotnet build' in found
 
 
 def telemetry(tmp_path: Path, os_name: str) -> Path:
     home = tmp_path / "a home"
+    home.mkdir()
     node = tmp_path / "component"
     args = ["make", "-f", str(ROOT / "Makefile"), "node-telemetry"]
-    args += [f"OS_NAME={os_name}", f"HOME={home}", f"NODE_DIR={node}"]
+    args += [f"LP_OS={os_name}", f"HOME={home}", f"NODE_DIR={node}"]
     assert run(args, tmp_path).returncode == 0
     return home
 
@@ -100,18 +102,44 @@ def telemetry(tmp_path: Path, os_name: str) -> Path:
 @pytest.mark.parametrize(
     ("os_name", "place"),
     [
-        ("Linux", "a home/.config/Microsoft/PowerAppsCli"),
+        ("Linux", "component/.pcf-home/.config/Microsoft/PowerAppsCli"),
         ("Darwin", "component/~/Library/Microsoft/PowerAppsCli"),
     ],
 )
 def test_node_telemetry_turns_the_setting_off(
     tmp_path: Path, os_name: str, place: str
 ) -> None:
-    telemetry(tmp_path, os_name)
+    home = telemetry(tmp_path, os_name)
     files = sorted(tmp_path.rglob("usersettings.json"))
     assert files == [tmp_path / place / "usersettings.json"]
     found = json.loads(files[0].read_text(encoding="utf-8"))
     assert found["telemetryEnabled"] is False
+    assert list(home.iterdir()) == []
+
+
+def dry_run(target: str, *extra: str, env: dict[str, str] | None = None) -> str:
+    done = run(["make", "-n", target, *extra], ROOT, env)
+    assert done.returncode == 0, done.stderr
+    return done.stdout
+
+
+def test_on_linux_the_pcf_tools_get_a_repo_home() -> None:
+    home = f'HOME="{ROOT / "component" / ".pcf-home"}"'
+    for target in ("pack", "node-build", "node-types"):
+        found = dry_run(target, "LP_OS=Linux")
+        lines = [
+            x for x in found.splitlines() if " npm run " in x or "dotnet build" in x
+        ]
+        assert lines, target
+        for line in lines:
+            assert line.count(home) == max(1, line.count(" npm run ")), line
+    assert "NUGET_PACKAGES=" in dry_run("pack", "LP_OS=Linux")
+
+
+def test_an_environment_variable_does_not_pick_the_os_branch() -> None:
+    plain = dry_run("node-build")
+    assert dry_run("node-build", env={**clean_env(), "LP_OS": "Bogus"}) == plain
+    assert dry_run("node-build", env={**clean_env(), "LP_OS": "Linux"}) == plain
 
 
 def test_the_component_build_runs_no_npm_install() -> None:

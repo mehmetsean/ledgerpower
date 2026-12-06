@@ -49,10 +49,24 @@ def test_the_readme_limits_are_one_short_line_each() -> None:
     assert "Limits in detail" in section
     assert "\n## Limits in detail\n" in read("docs/local-limits.md")
     lines = [x for x in section.splitlines() if x.startswith("- ")]
-    assert len(lines) >= 10
-    assert all(len(x) <= 160 for x in lines), [x for x in lines if len(x) > 160]
-    assert all(" Check: " in x for x in lines), [x for x in lines if "Check:" not in x]
-    assert "The approval is not a real control:" in section
+    starts = [
+        "- Nothing here has been imported,",
+        "- No connector was created,",
+        "- The solution files were written by a script or by hand,",
+        "- The flow never ran. The flow model and `to_mermaid`",
+        "- The approval is not a real control:",
+        "- The approval request shows no amount and no vendor,",
+        "- The same-person rule compares text that a writer can change,",
+        "- The Power Fx formulas ran on the open-source interpreter only,",
+        "- The component was not tested inside an app host.",
+        "- `make version` does not check the API version",
+        "- The CLI was tried on one machine with one version.",
+    ]
+    assert len(lines) == len(starts) == 11
+    for line, start in zip(lines, starts, strict=True):
+        assert line.startswith(start), line
+        assert len(line) <= 200, line
+        assert line.count(" Check: ") == 1, line
 
 
 def test_clerk_role_can_create_and_write_invoices() -> None:
