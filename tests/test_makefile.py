@@ -92,6 +92,11 @@ def test_node_version_compares_the_patch(tmp_path: Path) -> None:
     assert f"{later} or later is needed" in done.stderr
 
 
+def test_node_version_accepts_a_two_part_engines_value(tmp_path: Path) -> None:
+    major_minor = ".".join(node_version().split(".")[:2])
+    assert node_check(tmp_path, major_minor).returncode == 0
+
+
 def test_node_version_accepts_the_running_version(tmp_path: Path) -> None:
     assert node_check(tmp_path, node_version()).returncode == 0
 

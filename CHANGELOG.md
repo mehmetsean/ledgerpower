@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+## 0.1.0
+
 - Scaffold: pinned Python stack, license fields, local check and workflow.
 - Power Platform CLI 2.16.1 pinned as a local .NET tool, .NET SDK pinned in `global.json`. Python packages installed with hashes, NuGet sources limited to nuget.org, CLI package signer checked.
 - Solution project from `pac solution init`, with the NuGet package versions in the project file fixed.
