@@ -385,6 +385,8 @@ def test_a_recursion_error_means_not_well_formed(
 def test_a_file_that_cannot_be_read_is_a_clean_error(
     tmp_path: Path, suffix: str, kind: str
 ) -> None:
+    if kind == "locked" and os.geteuid() == 0:
+        pytest.skip("root can read any file")
     path = tmp_path / f"a{suffix}"
     if kind == "folder":
         path.mkdir()

@@ -420,6 +420,7 @@ def test_a_missing_or_linked_solution_root_is_refused(tmp_path: Path) -> None:
         ("", 0, "the solution folder cannot be read"),
     ],
 )
+@pytest.mark.skipif(os.geteuid() == 0, reason="root can read any folder")
 def test_an_unreadable_folder_is_refused(
     tmp_path: Path, name: str, mode: int, message: str
 ) -> None:
