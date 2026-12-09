@@ -40,6 +40,7 @@ def test_every_command_of_the_repo_is_listed() -> None:
 
 @pytest.mark.parametrize("module", sorted(COMMANDS))
 def test_a_closed_pipe_gives_no_traceback(module: str) -> None:
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONUNBUFFERED"}
     read, write = os.pipe()
     os.close(read)
     try:
@@ -51,6 +52,7 @@ def test_a_closed_pipe_gives_no_traceback(module: str) -> None:
             text=True,
             timeout=60,
             check=False,
+            env=env,
         )
     finally:
         os.close(write)
